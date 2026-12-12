@@ -77,6 +77,9 @@ def run(src, dst, path, digest, apply):
     counts = {}
     for table, _ in TABLES:
         counts[table] = src.execute('SELECT COUNT(*) FROM "' + table + '"').fetchone()[0] if table in present else 0
+    if counts.get("users", 0) == 0 or counts.get("devices", 0) == 0:
+        raise RuntimeError("Source backup has no users or no devices. Specify the populated SQLite backup with --sqlite; refusing an empty-source migration.")
+
     users_src = [dict(r) for r in src.execute("SELECT user_id, primary_contact FROM users")]
     users_dst = dst.execute("SELECT user_id, primary_contact FROM public.users").fetchall()
     src_contacts = [norm_contact(r["primary_contact"]) for r in users_src]
