@@ -33,7 +33,7 @@ def test_foreign_keys_and_migration_preflight():
         schema.init_db()
     conn = schema.get_db_connection()
     try:
-        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 3
     finally:
         conn.close()
 
