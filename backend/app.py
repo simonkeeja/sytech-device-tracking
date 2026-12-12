@@ -36,6 +36,7 @@ from .database.contacts import normalize_contact
 from .database import db
 from .database.schema import USING_POSTGRES
 from . import security
+from .consent_enrollment import router as consent_enrollment_router
 from .services import (
     osint_pipeline,
     technician_hub,
@@ -52,6 +53,9 @@ app = FastAPI(
     ),
     version="4.0",
 )
+
+
+app.include_router(consent_enrollment_router)
 
 
 app.add_middleware(
