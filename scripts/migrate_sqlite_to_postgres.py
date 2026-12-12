@@ -30,8 +30,8 @@ BOOLS = {"is_registration_paid", "local_bootloader_secured", "is_verified", "is_
 
 def norm_contact(value):
     value = str(value or "").strip().casefold()
-    if re.fullmatch(r"\\+?[0-9\\s().-]+", value):
-        value = re.sub(r"[\\s().-]", "", value)
+    if re.fullmatch(r"\+?[0-9\s().-]+", value):
+        value = re.sub(r"[\s().-]", "", value)
         if value.startswith("00"):
             value = "+" + value[2:]
     return value
