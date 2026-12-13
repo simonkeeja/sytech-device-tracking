@@ -1958,6 +1958,12 @@ async function loadRecoveryWorkflow(deviceId) {
       const date = document.createElement("p"); date.className = "mt-1 text-[11px] text-slate-500";
       date.textContent = "Reported: " + (item.opened_at ? new Date(item.opened_at).toLocaleString() : "Date unavailable");
       row.append(heading, date);
+      const reportButton = document.createElement("button");
+      reportButton.type = "button";
+      reportButton.className = "mt-3 rounded-lg border border-cyan-800 px-3 py-2 text-xs font-semibold text-cyan-200";
+      reportButton.textContent = "Download forensic case snapshot";
+      reportButton.onclick = () => downloadCaseForensicPdf(item.case_id);
+      row.append(reportButton);
       try {
         const detailResponse = await fetch(API_BASE + "/api/recovery-cases/" + item.case_id);
         if (detailResponse.ok) {
@@ -4729,4 +4735,23 @@ async function loadAdminPartners() {
     });
   }
   target.append(ledger);
+}
+
+
+async function downloadCaseForensicPdf(caseId) {
+  const response = await fetch(API_BASE + "/api/recovery-cases/" + caseId + "/forensic-report.pdf");
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    notify(error.detail || "Could not generate forensic snapshot.", "error");
+    return;
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = "SYTECH_CASE_" + caseId + "_FORENSIC_SNAPSHOT.pdf";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
 }
