@@ -312,7 +312,11 @@ function startAuthenticatedDashboard() {
     stopWebSocket();
   }
 
-  loadInitialData();
+  loadInitialData().then(() => {
+    if (sessionUser && sessionUser.role !== "customer") {
+      loadOperatorCase();
+    }
+  });
 }
 
 
