@@ -185,7 +185,7 @@ def verify_partner_owner(intake_id: int, payload: VerifyOwnerOtpRequest, user=De
             (intake["owner_user_id"], intake["tier"], "2026-12-13-partner-otp-v1",
              owner["full_name_omang"], str(user["user_id"]), datetime.now(timezone.utc).isoformat(),
              intake["otp_delivery_reference"], intake["otp_attempt_count"] + 1,
-             intake["otp_expires_at"], intake["otp_hash"], datetime.now(timezone.utc).isoformat()),
+             intake["otp_expires_at"], None, datetime.now(timezone.utc).isoformat()),
         )
         consent_id = consent_cur.fetchone()["consent_id"]
         fee = round(float(intake["purchase_price_bwp"]) * 0.25, 2)
