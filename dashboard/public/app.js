@@ -3333,6 +3333,22 @@ async function submitNewDeviceWithReceipt() {
 
   try {
 
+    if (!sessionUser || sessionUser.role !== "customer" || Number(userId) !== Number(sessionUser.user_id)) {
+      throw new Error("Sign in to the device owner's customer account to provide owner consent.");
+    }
+    const consentName = document.getElementById("regConsentName").value.trim();
+    const consentAccepted = document.getElementById("regConsentCheck").checked;
+    const enrollmentTier = document.getElementById("regEnrollmentTier").value;
+    const platform = document.getElementById("regPlatform").value;
+    if (!consentAccepted || !consentName) throw new Error("Enter the registered owner's full name and accept the consent agreement.");
+    const consentResponse = await fetch(API_BASE + "/api/enrollment/consents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: enrollmentTier, channel: "online_checkout", typed_full_name: consentName, consent_given: true })
+    });
+    const consentData = await consentResponse.json();
+    if (!consentResponse.ok) throw new Error(consentData.detail || "Consent could not be recorded.");
+
     const res =
       await fetch(
         `${API_BASE}/api/devices/register`,
@@ -3348,6 +3364,12 @@ async function submitNewDeviceWithReceipt() {
             JSON.stringify({
               user_id:
                 parseInt(userId),
+
+              consent_id:
+                consentData.consent_id,
+
+              platform:
+                platform,
 
               device_type:
                 "smartphone",
@@ -3395,7 +3417,7 @@ async function submitNewDeviceWithReceipt() {
 
 
       resultBox.textContent =
-        `Device #${data.device_id} registered. Receipt and identity unverified. Estimated fee: P${fee.toFixed(2)}.`;
+        `Device #${data.device_id} registered with recorded owner consent. Enrollment is pending device setup; protection is not active until verified. Estimated fee: P${fee.toFixed(2)}.`;
 
 
       await loadInitialData();
