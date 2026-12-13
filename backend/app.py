@@ -38,6 +38,8 @@ from .database.schema import USING_POSTGRES
 from . import security
 from .consent_enrollment import router as consent_enrollment_router
 from .recovery_cases import router as recovery_cases_router
+from .partner_portal import router as partner_portal_router
+from .recovery_forensics import router as recovery_forensics_router
 from .services import (
     osint_pipeline,
     technician_hub,
@@ -58,6 +60,8 @@ app = FastAPI(
 
 app.include_router(consent_enrollment_router)
 app.include_router(recovery_cases_router)
+app.include_router(partner_portal_router)
+app.include_router(recovery_forensics_router)
 
 
 app.add_middleware(
