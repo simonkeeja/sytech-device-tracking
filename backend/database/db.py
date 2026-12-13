@@ -68,13 +68,29 @@ def register_device(
     model: str,
     hardware_identifier: str,
     purchase_price_bwp: float,
-    master_backup_pin: str = "7924"
+    master_backup_pin: str = "7924",
+    consent_id: int = None,
+    platform: str = None,
 ) -> int:
-    # Contingency fee is strictly 25% of verified purchase price
+    # New online signups must bind the device and enrollment to an owner consent.
+    if consent_id is None or platform not in {"android", "ios", "macos", "windows"}:
+        raise ValueError("A valid owner consent and platform are required.")
     success_fee_calculated = round(purchase_price_bwp * 0.25, 2)
     conn = get_db_connection()
     try:
         c = conn.cursor()
+        c.execute(
+            """
+            SELECT owner_user_id, tier FROM enrollment_consents
+            WHERE consent_id = ?
+            """,
+            (consent_id,),
+        )
+        consent_row = c.fetchone()
+        consent = dict(consent_row) if consent_row else None
+        if not consent or consent["owner_user_id"] != user_id:
+            raise ValueError("Consent owner does not match the device owner.")
+
         c.execute(
             """
             INSERT INTO devices (
@@ -85,8 +101,24 @@ def register_device(
             (user_id, device_type, brand, model, hardware_identifier, purchase_price_bwp, success_fee_calculated, master_backup_pin)
         )
         device_id = c.lastrowid
+        c.execute(
+            """
+            INSERT INTO device_enrollments
+              (device_id, consent_id, owner_user_id, tier, platform,
+               enrollment_method, enrollment_status, protection_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'NOT_VERIFIED')
+            """,
+            (
+                device_id, consent_id, user_id, consent["tier"], platform,
+                "customer_byod" if consent["tier"] == "standard" else "customer_selected_managed_provisioning",
+                "PENDING_DEVICE_SETUP" if consent["tier"] == "standard" else "AWAITING_PLATFORM_PROVISIONING",
+            ),
+        )
         conn.commit()
         return device_id
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
