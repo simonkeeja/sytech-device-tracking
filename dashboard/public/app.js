@@ -1669,7 +1669,8 @@ async function loadInitialData() {
       );
 
       loadDevicePreview(
-        currentDeviceId
+        currentDeviceId,
+        false
       );
 
     } else {
