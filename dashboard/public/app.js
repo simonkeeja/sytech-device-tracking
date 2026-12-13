@@ -1324,6 +1324,9 @@ async function loadCustomerRecoveryCases() {
 
 function openRecoveryQueue() {
   switchTab("paywall");
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const queueNav = document.getElementById("tab-btn-recovery-queue");
+  if (queueNav) queueNav.classList.add("active-tab");
   const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
   if (firstDevice) {
     selectRegisteredDevice(firstDevice).then(() => {
@@ -1337,6 +1340,9 @@ function openRecoveryQueue() {
 
 function openSubscriptionBilling() {
   switchTab("paywall");
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const billingNav = document.getElementById("tab-btn-customer-billing");
+  if (billingNav) billingNav.classList.add("active-tab");
   const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
   if (firstDevice) {
     selectRegisteredDevice(firstDevice).then(() => {
