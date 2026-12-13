@@ -988,10 +988,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId,
-        false
-      );
+      refreshDevicePreviewPreservingDrawer();
 
       loadOperatorCase();
     }
@@ -1015,9 +1012,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId
-      );
+      refreshDevicePreviewPreservingDrawer();
     }
 
     resetPhoneSimulator();
@@ -1035,9 +1030,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId
-      );
+      refreshDevicePreviewPreservingDrawer();
     }
   }
 }
@@ -1260,6 +1253,12 @@ function closeDeviceDrawer() {
   const backdrop = document.getElementById("detailDrawerBackdrop");
   if (drawer) drawer.classList.add("hidden");
   if (backdrop) backdrop.classList.add("hidden");
+}
+
+function refreshDevicePreviewPreservingDrawer() {
+  const drawer = document.getElementById("caseBody");
+  const wasOpen = Boolean(drawer && !drawer.classList.contains("hidden"));
+  if (currentDeviceId) return loadDevicePreview(currentDeviceId, wasOpen);
 }
 
 async function openRecoveryCases() {
