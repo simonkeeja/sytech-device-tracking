@@ -95,7 +95,7 @@ def _init_postgres():
             primary_contact TEXT NOT NULL,
             alt_contact TEXT NOT NULL,
             password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','operator','admin')),
+            role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','partner_agent','operator','admin')),
             created_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE UNIQUE INDEX IF NOT EXISTS users_contact_unique ON users (lower(trim(primary_contact)));
@@ -196,7 +196,7 @@ def _init_sqlite():
     conn = get_db_connection()
     conn.execute("PRAGMA journal_mode=WAL;")
     cursor = conn.cursor()
-    cursor.execute("""CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, full_name_omang TEXT NOT NULL, primary_contact TEXT NOT NULL, alt_contact TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','operator','admin')), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, full_name_omang TEXT NOT NULL, primary_contact TEXT NOT NULL, alt_contact TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','partner_agent','operator','admin')), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
     user_columns = {row[1] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
     if "role" not in user_columns:
         cursor.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'customer'")
