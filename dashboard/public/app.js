@@ -405,7 +405,17 @@ function updateCaseHeader(preview) {
       "deviceLastPing"
     );
 
-  if (
+  if (["missing", "stolen"].includes(String(device.current_status || "").toLowerCase())) {
+    badge.className = "px-2.5 py-1 text-xs font-bold rounded-md uppercase tracking-wider bg-rose-950 text-rose-200 border border-rose-800";
+    badge.textContent = String(device.current_status).toUpperCase() + " · RECOVERY CASE";
+    lastPing.textContent = "A recovery report is open. Check the recovery workflow below for updates.";
+    setWorkflow("review", "This device has been reported missing or stolen. Follow the recovery case updates below.");
+  } else if (String(device.current_status || "").toLowerCase() === "recovered") {
+    badge.className = "px-2.5 py-1 text-xs font-bold rounded-md uppercase tracking-wider bg-emerald-950 text-emerald-200 border border-emerald-800";
+    badge.textContent = "RECOVERED";
+    lastPing.textContent = "Recovery has been reported. Review the case history below.";
+    setWorkflow("complete", "The device has been reported recovered. The case history remains available.");
+  } else if (
     device.current_status === "secured" &&
     preview.status !==
       "no_telemetry_yet"
@@ -1652,7 +1662,23 @@ async function loadRecoveryWorkflow(deviceId) {
       heading.textContent = "Case #" + item.case_id + " · " + item.incident_type + " · " + item.case_status;
       const date = document.createElement("p"); date.className = "mt-1 text-[11px] text-slate-500";
       date.textContent = "Reported: " + (item.opened_at ? new Date(item.opened_at).toLocaleString() : "Date unavailable");
-      row.append(heading, date); history.append(row);
+      row.append(heading, date);
+      try {
+        const detailResponse = await fetch(API_BASE + "/api/recovery-cases/" + item.case_id);
+        if (detailResponse.ok) {
+          const detail = await detailResponse.json();
+          (detail.events || []).forEach(event => {
+            const line = document.createElement("p");
+            line.className = "mt-2 border-l border-slate-700 pl-2 text-[11px] text-slate-400";
+            line.textContent = (event.event_type || "UPDATE").replaceAll("_", " ") + " · " +
+              (event.actor_name || "SYTECH") + " · " +
+              (event.created_at ? new Date(event.created_at).toLocaleString() : "") +
+              (event.message ? " — " + event.message : "");
+            row.append(line);
+          });
+        }
+      } catch (_) { /* Keep the case summary visible if event history is temporarily unavailable. */ }
+      history.append(row);
     });
     if (staff) await loadStaffRecoveryQueue();
   } catch (error) { notify(error.message || "Could not load recovery cases.", "error"); }
@@ -1712,9 +1738,14 @@ async function loadStaffRecoveryQueue() {
       owner.textContent = "Owner: " + (item.owner_name || "Unknown") + " · " + item.case_status;
       card.append(title, owner);
       if (item.case_status === "OPEN") {
-        const button = document.createElement("button"); button.className = "mt-2 rounded bg-amber-800 px-2 py-1 text-[11px] font-bold text-white";
+        const button = document.createElement("button"); button.className = "mt-2 mr-2 rounded bg-amber-800 px-2 py-1 text-[11px] font-bold text-white";
         button.textContent = "Mark investigating"; button.onclick = () => updateRecoveryCaseStatus(item.case_id, "INVESTIGATING"); card.append(button);
       }
+      const recovered = document.createElement("button");
+      recovered.className = "mt-2 rounded bg-emerald-800 px-2 py-1 text-[11px] font-bold text-white";
+      recovered.textContent = "Confirm recovered";
+      recovered.onclick = () => updateRecoveryCaseStatus(item.case_id, "RECOVERED");
+      card.append(recovered);
       target.append(card);
     });
   } catch (error) { notify(error.message, "error"); }
