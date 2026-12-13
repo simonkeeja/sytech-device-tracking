@@ -302,3 +302,20 @@ def mark_commission_paid(commission_id: int, payment_reference: str = "", user=D
         return {"status": "commission_paid", "commission_id": commission_id}
     finally:
         conn.close()
+
+
+@router.get("/api/admin/commissions")
+def admin_commissions(user=Depends(security.current_user)):
+    _require_admin(user)
+    conn = db.get_db_connection()
+    try:
+        return [dict(r) for r in conn.execute(
+            """SELECT c.commission_id,c.agent_user_id,c.amount_bwp,c.status,c.created_at,
+                      c.paid_at,c.payment_reference,p.cafe_name,u.full_name_omang
+               FROM partner_commissions c
+               JOIN partner_profiles p ON p.agent_user_id=c.agent_user_id
+               JOIN users u ON u.user_id=c.agent_user_id
+               ORDER BY c.created_at DESC"""
+        ).fetchall()]
+    finally:
+        conn.close()
