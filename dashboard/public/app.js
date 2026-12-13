@@ -95,6 +95,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   restoreSession();
   setupLogoGesture();
+  document.getElementById("partnerProfileForm")?.addEventListener("submit", submitPartnerProfile);
+  document.getElementById("partnerIntakeForm")?.addEventListener("submit", submitPartnerIntake);
+  document.getElementById("partnerOtpForm")?.addEventListener("submit", verifyPartnerOwner);
+
 });
 
 
@@ -292,11 +296,20 @@ function startAuthenticatedDashboard() {
     });
 
   document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
-  const initialNav = document.getElementById(
-    sessionUser.role === "customer" ? "tab-btn-paywall" : "tab-btn-operator"
-  );
+  const initialNavId = {
+    customer: "tab-btn-paywall",
+    partner_agent: "tab-btn-partner",
+    operator: "tab-btn-operator",
+    admin: "tab-btn-admin"
+  }[sessionUser.role];
+  const initialNav = document.getElementById(initialNavId);
   if (initialNav) initialNav.classList.add("active-tab");
-  const initialViewId = sessionUser.role === "customer" ? "view-paywall" : "view-operator";
+  const initialViewId = {
+    customer: "view-paywall",
+    partner_agent: "view-partner",
+    operator: "view-operator",
+    admin: "view-admin"
+  }[sessionUser.role] || "view-paywall";
   document.querySelectorAll(".tab-content").forEach(view => {
     view.classList.toggle("hidden", view.id !== initialViewId);
   });
@@ -305,18 +318,23 @@ function startAuthenticatedDashboard() {
    * Operators/admins get the live event feed.
    * Customers do not need a WebSocket.
    */
-  if (sessionUser.role !== "customer") {
+  if (["operator", "admin"].includes(sessionUser.role)) {
     wsManualClose = false;
     initWebSocket();
   } else {
     stopWebSocket();
   }
 
-  loadInitialData().then(() => {
-    if (sessionUser && sessionUser.role !== "customer") {
-      loadOperatorCase();
-    }
-  });
+  if (sessionUser.role === "partner_agent") {
+    loadPartnerPortal();
+  } else if (sessionUser.role === "admin") {
+    loadInitialData();
+    loadAdminPartners();
+  } else {
+    loadInitialData().then(() => {
+      if (sessionUser && sessionUser.role === "operator") loadOperatorCase();
+    });
+  }
 }
 
 
@@ -4564,4 +4582,114 @@ async function changeBackupPin(
     button.disabled =
       false;
   }
+}
+
+/* PARTNER AGENT WORKSPACE */
+let activePartnerIntakeId = null;
+
+async function submitPartnerProfile(event) {
+  event.preventDefault();
+  const response = await fetch(API_BASE + "/api/partner/profile", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({
+      cafe_name: document.getElementById("partnerCafeName").value.trim(),
+      town_village: document.getElementById("partnerTown").value.trim()
+    })
+  });
+  const data = await response.json();
+  document.getElementById("partnerIntakeMessage").textContent = response.ok
+    ? "Partner profile submitted. It must be approved before you can submit enrollments."
+    : (data.detail || "Could not submit partner profile.");
+}
+
+async function submitPartnerIntake(event) {
+  event.preventDefault();
+  const payload = {
+    owner_user_id: Number(document.getElementById("partnerOwnerId").value),
+    owner_contact: document.getElementById("partnerOwnerContact").value.trim(),
+    platform: document.getElementById("partnerPlatform").value,
+    device_type: document.getElementById("partnerDeviceType").value,
+    brand: document.getElementById("partnerBrand").value.trim(),
+    model: document.getElementById("partnerModel").value.trim(),
+    hardware_identifier: document.getElementById("partnerHardwareId").value.trim(),
+    purchase_price_bwp: Number(document.getElementById("partnerPrice").value)
+  };
+  const response = await fetch(API_BASE + "/api/partner/intakes", {
+    method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload)
+  });
+  const data = await response.json();
+  const message = document.getElementById("partnerIntakeMessage");
+  if (!response.ok) { message.textContent = data.detail || "Could not create intake."; return; }
+  activePartnerIntakeId = data.intake_id;
+  document.getElementById("partnerOtpForm").classList.remove("hidden");
+  message.textContent = data.development_otp
+    ? "Development OTP: " + data.development_otp + " (mock delivery only)."
+    : "Owner verification code sent via " + data.delivery_provider + ".";
+  loadPartnerPortal();
+}
+
+async function verifyPartnerOwner(event) {
+  event.preventDefault();
+  if (!activePartnerIntakeId) return;
+  const response = await fetch(API_BASE + "/api/partner/intakes/" + activePartnerIntakeId + "/verify-owner", {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({otp: document.getElementById("partnerOtp").value.trim()})
+  });
+  const data = await response.json();
+  document.getElementById("partnerIntakeMessage").textContent = response.ok
+    ? "Owner verified. Enrollment record created; protection remains NOT VERIFIED until platform setup is confirmed."
+    : (data.detail || "Owner verification failed.");
+  if (response.ok) {
+    activePartnerIntakeId = null;
+    document.getElementById("partnerOtpForm").classList.add("hidden");
+    document.getElementById("partnerOtp").value = "";
+    loadPartnerPortal();
+  }
+}
+
+async function loadPartnerPortal() {
+  const target = document.getElementById("partnerPortalContent");
+  if (!target) return;
+  const response = await fetch(API_BASE + "/api/partner/portal");
+  const data = await response.json();
+  if (!response.ok) { target.textContent = data.detail || "Partner portal unavailable."; return; }
+  const section = (title, rows, fields) => {
+    const wrap = document.createElement("section");
+    const heading = document.createElement("h4"); heading.className = "mb-2 font-semibold text-white"; heading.textContent = title; wrap.append(heading);
+    if (!rows.length) { const empty = document.createElement("p"); empty.className = "text-xs text-slate-500"; empty.textContent = "No records yet."; wrap.append(empty); }
+    rows.forEach(row => { const item = document.createElement("div"); item.className = "mb-2 rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs";
+      item.textContent = fields.map(key => key.replaceAll("_"," ") + ": " + (row[key] ?? "—")).join(" · "); wrap.append(item); });
+    return wrap;
+  };
+  target.replaceChildren(
+    section("Intakes", data.intakes, ["intake_id","owner_user_id","intake_status","created_at"]),
+    section("Verified enrollments", data.enrollments, ["device_id","enrollment_status","protection_status","created_at"]),
+    section("Commission ledger", data.commissions, ["commission_id","amount_bwp","status","payment_reference"])
+  );
+}
+
+async function loadAdminPartners() {
+  const target = document.getElementById("adminPartnerContent");
+  if (!target || !sessionUser || sessionUser.role !== "admin") return;
+  const response = await fetch(API_BASE + "/api/admin/partners");
+  const rows = await response.json();
+  if (!response.ok) { target.textContent = rows.detail || "Could not load partners."; return; }
+  target.replaceChildren();
+  if (!rows.length) { target.textContent = "No partner profiles submitted."; return; }
+  rows.forEach(partner => {
+    const card = document.createElement("div"); card.className = "rounded-lg border border-slate-800 bg-slate-950 p-3";
+    const title = document.createElement("p"); title.className = "font-semibold text-white";
+    title.textContent = partner.cafe_name + " · " + partner.town_village + " · " + partner.approval_status;
+    card.append(title);
+    if (partner.approval_status === "PENDING") {
+      const approve = document.createElement("button"); approve.className = "mt-3 rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold";
+      approve.textContent = "Approve partner";
+      approve.onclick = async () => {
+        const result = await fetch(API_BASE + "/api/admin/partners/" + partner.agent_user_id + "/approve", {method:"POST"});
+        if (result.ok) loadAdminPartners(); else notify("Partner approval failed.","error");
+      };
+      card.append(approve);
+    }
+    target.append(card);
+  });
 }
