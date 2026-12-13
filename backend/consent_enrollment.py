@@ -99,6 +99,8 @@ def attach_consent_to_device(
     user: Dict[str, Any] = Depends(security.current_user),
 ):
     """Create a pending platform enrollment tied to a recorded owner consent."""
+    if user.get("role") not in {"customer", "operator", "admin"}:
+        raise HTTPException(status_code=403, detail="Partner agents cannot attach consent or register devices through the owner API.")
     conn = db.get_db_connection()
     try:
         cur = conn.cursor()
