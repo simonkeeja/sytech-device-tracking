@@ -2653,11 +2653,9 @@ async function loadDevicePreview(
     }
 
 
-    caseBody.classList.remove(
-      "hidden"
-    );
-    if (openDrawer && drawerBackdrop) {
-      drawerBackdrop.classList.remove("hidden");
+    if (openDrawer) {
+      caseBody.classList.remove("hidden");
+      if (drawerBackdrop) drawerBackdrop.classList.remove("hidden");
     }
 
 
