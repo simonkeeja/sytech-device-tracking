@@ -296,6 +296,10 @@ function startAuthenticatedDashboard() {
     sessionUser.role === "customer" ? "tab-btn-paywall" : "tab-btn-operator"
   );
   if (initialNav) initialNav.classList.add("active-tab");
+  const initialViewId = sessionUser.role === "customer" ? "view-paywall" : "view-operator";
+  document.querySelectorAll(".tab-content").forEach(view => {
+    view.classList.toggle("hidden", view.id !== initialViewId);
+  });
 
   /*
    * Operators/admins get the live event feed.
