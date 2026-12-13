@@ -1411,6 +1411,9 @@ function updateDashboardKpis(devices = deviceCache) {
 ============================================================ */
 
 function switchTab(tabId) {
+  closeDeviceDrawer();
+  closeUserDetail();
+
   document
     .querySelectorAll(
       ".tab-content"
