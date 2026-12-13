@@ -590,6 +590,16 @@ def get_current_account(
     }
 
 
+@app.get("/api/users")
+def list_users(
+    admin: Dict[str, Any] = Depends(
+        security.require_roles("admin")
+    ),
+):
+    """List registered accounts for the admin dashboard only."""
+    return db.list_users_with_device_counts()
+
+
 @app.patch(
     "/api/users/{user_id}/role"
 )
