@@ -104,6 +104,16 @@ def test_partner_otp_gates_device_creation_and_creates_pending_commission(tmp_pa
     assert len(portal.json()["enrollments"]) == 1
     assert portal.json()["commissions"][0]["status"] == "PENDING"
     assert portal.json()["commissions"][0]["amount_bwp"] == 10.0
+    commission_id = portal.json()["commissions"][0]["commission_id"]
+    paid = client.post(
+        f"/api/admin/commissions/{commission_id}/pay",
+        headers=admin_headers,
+        params={"payment_reference": "PYTEST-PAYOUT-001"},
+    )
+    assert paid.status_code == 200
+    updated_portal = client.get("/api/partner/portal", headers=partner_headers).json()
+    assert updated_portal["commissions"][0]["status"] == "PAID"
+    assert updated_portal["commissions"][0]["payment_reference"] == "PYTEST-PAYOUT-001"
 
     assert client.get("/api/admin/partners", headers=partner_headers).status_code == 403
     assert client.get("/api/partner/portal", headers=admin_headers).status_code == 403
