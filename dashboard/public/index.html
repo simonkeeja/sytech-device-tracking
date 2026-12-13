@@ -64,6 +64,8 @@
         <button data-roles="admin,operator" onclick="switchTab('operator')" id="tab-btn-operator" class="tab-btn"><i class="fa-solid fa-chart-line"></i><span>Command Overview</span></button>
         <button data-roles="admin,operator" onclick="openRecoveryQueue()" id="tab-btn-recovery-queue" class="tab-btn"><i class="fa-solid fa-life-ring"></i><span>Recovery Queue</span></button>
         <button data-roles="admin,operator" onclick="switchTab('paywall')" id="tab-btn-device-registry" class="tab-btn"><i class="fa-solid fa-table-list"></i><span>Devices Registry</span></button>
+        <button data-roles="partner_agent" onclick="switchTab('partner')" id="tab-btn-partner" class="tab-btn"><i class="fa-solid fa-store"></i><span>Partner Portal</span></button>
+        <button data-roles="admin" onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn"><i class="fa-solid fa-user-shield"></i><span>Admin Control Center</span></button>
         <button data-roles="admin" onclick="switchTab('users')" id="tab-btn-users" class="tab-btn"><i class="fa-solid fa-users"></i><span>Customers &amp; Agents</span></button>
       </nav>
 
@@ -777,6 +779,50 @@
       </div>
     </section>
 
+
+    <section id="view-partner" class="tab-content hidden space-y-5">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs uppercase tracking-widest text-cyan-300">Partner workspace</p>
+        <h2 class="mt-1 text-xl font-bold text-white">Cafe onboarding</h2>
+        <p class="mt-2 text-sm text-slate-400">Create a partner profile for administrator approval. Owner OTP verification is required before device and enrollment records are created.</p>
+        <form id="partnerProfileForm" class="mt-4 grid gap-3 md:grid-cols-2">
+          <input id="partnerCafeName" required maxlength="160" placeholder="Cafe / shop name" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <input id="partnerTown" required maxlength="120" placeholder="Town / village" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <button class="rounded-lg bg-cyan-800 px-4 py-3 text-sm font-bold text-white md:col-span-2">Submit partner profile</button>
+        </form>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+        <h3 class="font-bold text-white">New owner intake</h3>
+        <form id="partnerIntakeForm" class="mt-4 grid gap-3 md:grid-cols-2">
+          <input id="partnerOwnerId" type="number" min="1" required placeholder="Existing customer account ID" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <input id="partnerOwnerContact" required placeholder="Owner phone number" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <select id="partnerPlatform" class="rounded-lg bg-slate-950 p-3 text-sm text-white"><option value="android">Android</option><option value="ios">iOS</option><option value="windows">Windows</option><option value="macos">macOS</option></select>
+          <select id="partnerDeviceType" class="rounded-lg bg-slate-950 p-3 text-sm text-white"><option value="smartphone">Smartphone</option><option value="laptop">Laptop</option></select>
+          <input id="partnerBrand" required placeholder="Brand" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <input id="partnerModel" required placeholder="Model" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <input id="partnerHardwareId" required placeholder="IMEI / serial number" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <input id="partnerPrice" type="number" min="1" step="0.01" required placeholder="Purchase price (BWP)" class="rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <button class="rounded-lg bg-cyan-800 px-4 py-3 text-sm font-bold text-white md:col-span-2">Send owner verification code</button>
+        </form>
+        <form id="partnerOtpForm" class="mt-4 hidden flex gap-3">
+          <input id="partnerOtp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="6-digit owner OTP" class="min-w-0 flex-1 rounded-lg bg-slate-950 p-3 text-sm text-white">
+          <button class="rounded-lg bg-emerald-800 px-4 py-3 text-sm font-bold text-white">Verify owner</button>
+        </form>
+        <p id="partnerIntakeMessage" class="mt-3 text-sm text-slate-400" aria-live="polite"></p>
+      </div>
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+        <div class="flex items-center justify-between"><h3 class="font-bold text-white">My intakes &amp; enrollments</h3><button onclick="loadPartnerPortal()" class="text-xs text-cyan-300 underline">Refresh</button></div>
+        <div id="partnerPortalContent" class="mt-4 space-y-3 text-sm text-slate-300">Loading partner records…</div>
+      </div>
+    </section>
+    <section id="view-admin" class="tab-content hidden space-y-5">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+        <p class="text-xs uppercase tracking-widest text-cyan-300">Administration</p>
+        <h2 class="mt-1 text-xl font-bold text-white">Partner approvals &amp; commission control</h2>
+        <p class="mt-2 text-sm text-slate-400">Approve partner cafes and record commission payments with a payment reference.</p>
+        <div id="adminPartnerContent" class="mt-4 space-y-3 text-sm text-slate-300">Loading partner approvals…</div>
+      </div>
+    </section>
   </main>
     </div>
   </div>
