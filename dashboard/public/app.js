@@ -4692,4 +4692,41 @@ async function loadAdminPartners() {
     }
     target.append(card);
   });
+  const commissionResponse = await fetch(API_BASE + "/api/admin/commissions");
+  const commissions = await commissionResponse.json();
+  const ledger = document.createElement("section");
+  ledger.className = "mt-6";
+  const heading = document.createElement("h3");
+  heading.className = "mb-3 font-bold text-white";
+  heading.textContent = "Commission payments";
+  ledger.append(heading);
+  if (!commissionResponse.ok || !commissions.length) {
+    const empty = document.createElement("p");
+    empty.className = "text-xs text-slate-500";
+    empty.textContent = commissionResponse.ok ? "No commission records yet." : "Could not load commissions.";
+    ledger.append(empty);
+  } else {
+    commissions.forEach(commission => {
+      const row = document.createElement("div");
+      row.className = "mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 p-3";
+      const summary = document.createElement("span");
+      summary.className = "text-xs";
+      summary.textContent = commission.cafe_name + " · P" + Number(commission.amount_bwp).toFixed(2) + " · " + commission.status;
+      row.append(summary);
+      if (commission.status === "PENDING") {
+        const pay = document.createElement("button");
+        pay.className = "rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold";
+        pay.textContent = "Mark paid";
+        pay.onclick = async () => {
+          const reference = window.prompt("Enter payment reference:");
+          if (!reference || !reference.trim()) return;
+          const result = await fetch(API_BASE + "/api/admin/commissions/" + commission.commission_id + "/pay?payment_reference=" + encodeURIComponent(reference.trim()), {method:"POST"});
+          if (result.ok) loadAdminPartners(); else notify("Commission payment update failed.","error");
+        };
+        row.append(pay);
+      }
+      ledger.append(row);
+    });
+  }
+  target.append(ledger);
 }
