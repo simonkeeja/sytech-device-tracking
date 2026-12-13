@@ -1386,16 +1386,18 @@ function updateDashboardKpis(devices = deviceCache) {
     Object.prototype.hasOwnProperty.call(d, "protection_status") ||
     Boolean(d.enrollment)
   );
+  // A device is counted as protected only when the enrollment subsystem
+  // reports one of its explicit verified protection states. A device's
+  // generic current_status is not proof of platform enrollment.
   const protectedCount = list.filter(d =>
-    ["ACTIVE", "PROTECTED", "VERIFIED"].includes(protectionOf(d)) ||
-    statusOf(d) === "protected"
+    ["STANDARD_ACTIVE", "PLATFORM_MANAGED_VERIFIED"].includes(protectionOf(d))
   ).length;
   const missingCount = list.filter(d =>
     ["missing", "stolen"].includes(statusOf(d))
   ).length;
   const recoveredCount = list.filter(d => statusOf(d) === "recovered").length;
   const pendingCount = list.filter(d =>
-    ["PENDING", "AWAITING_PLATFORM_PROVISIONING", "NOT_VERIFIED", "PENDING_VERIFICATION"].includes(enrollmentOf(d))
+    ["PENDING", "PENDING_DEVICE_SETUP", "AWAITING_PLATFORM_PROVISIONING", "NOT_VERIFIED", "PENDING_VERIFICATION"].includes(enrollmentOf(d))
   ).length;
 
   const values = {
