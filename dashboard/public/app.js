@@ -237,6 +237,25 @@ async function signOut() {
 
 
 function startAuthenticatedDashboard() {
+  const sidebarName = document.getElementById("sidebarUserName");
+  const sidebarRole = document.getElementById("sidebarUserRole");
+  if (sidebarName) sidebarName.textContent = sessionUser.full_name_omang || "Account";
+  if (sidebarRole) sidebarRole.textContent = sessionUser.role || "Workspace";
+
+  // Keep the existing device/recovery DOM and event handlers, but present them in the contextual drawer.
+  const drawer = document.getElementById("caseBody");
+  const workflow = drawer && drawer.querySelector(".drawer-workflow");
+  const detailHeader = document.getElementById("deviceDetailHeader");
+  const recoveryPanel = document.getElementById("recoveryWorkflow");
+  if (drawer && workflow && detailHeader && detailHeader.parentElement !== drawer) {
+    detailHeader.classList.add("lg:col-span-12");
+    workflow.insertAdjacentElement("afterend", detailHeader);
+  }
+  if (drawer && workflow && recoveryPanel && recoveryPanel.parentElement !== drawer) {
+    detailHeader.insertAdjacentElement("afterend", recoveryPanel);
+    recoveryPanel.classList.add("lg:col-span-12");
+  }
+
   document.getElementById(
     "backupPinAction"
   ).hidden = false;
@@ -959,7 +978,8 @@ function handleIncomingWsEvent(
         Number(currentDeviceId)
     ) {
       loadDevicePreview(
-        currentDeviceId
+        currentDeviceId,
+        false
       );
 
       loadOperatorCase();
@@ -1150,6 +1170,96 @@ async function showDevicesForUser(userId) {
 
 
 /* ============================================================
+   RESPONSIVE NAVIGATION AND DASHBOARD SUMMARY
+============================================================ */
+
+function toggleSidebar(open) {
+  const sidebar = document.getElementById("appSidebar");
+  const scrim = document.getElementById("sidebarScrim");
+  if (!sidebar || !scrim) return;
+  sidebar.classList.toggle("is-open", Boolean(open));
+  scrim.classList.toggle("hidden", !open);
+  document.body.classList.toggle("sidebar-open", Boolean(open));
+}
+
+function closeDeviceDrawer() {
+  const drawer = document.getElementById("caseBody");
+  const backdrop = document.getElementById("detailDrawerBackdrop");
+  if (drawer) drawer.classList.add("hidden");
+  if (backdrop) backdrop.classList.add("hidden");
+}
+
+function openRecoveryCases() {
+  switchTab("paywall");
+  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
+  if (firstDevice) {
+    selectRegisteredDevice(firstDevice).then(() => {
+      const panel = document.getElementById("recoveryWorkflow");
+      if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  } else {
+    notify("Register a device before opening a recovery case.", "info");
+  }
+}
+
+function openRecoveryQueue() {
+  switchTab("paywall");
+  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
+  if (firstDevice) {
+    selectRegisteredDevice(firstDevice).then(() => {
+      const queue = document.getElementById("staffRecoveryQueue");
+      if (queue) queue.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  } else {
+    notify("No registered devices are available for the recovery queue.", "info");
+  }
+}
+
+function openSubscriptionBilling() {
+  switchTab("paywall");
+  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
+  if (firstDevice) {
+    selectRegisteredDevice(firstDevice).then(() => {
+      const billing = document.getElementById("subscriptionBillingSection");
+      if (billing) billing.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  } else {
+    notify("Register a device to view its available subscription and billing options.", "info");
+  }
+}
+
+function updateDashboardKpis(devices = deviceCache) {
+  const list = Array.isArray(devices) ? devices : [];
+  const statusOf = d => String(d.current_status || "").toLowerCase();
+  const enrollmentOf = d => String(d.enrollment_status || (d.enrollment && d.enrollment.enrollment_status) || "").toUpperCase();
+  const protectionOf = d => String(d.protection_status || (d.enrollment && d.enrollment.protection_status) || "").toUpperCase();
+
+  const protectedCount = list.filter(d =>
+    ["ACTIVE", "PROTECTED", "VERIFIED"].includes(protectionOf(d)) ||
+    statusOf(d) === "protected"
+  ).length;
+  const missingCount = list.filter(d =>
+    ["missing", "stolen"].includes(statusOf(d))
+  ).length;
+  const recoveredCount = list.filter(d => statusOf(d) === "recovered").length;
+  const pendingCount = list.filter(d =>
+    ["PENDING", "AWAITING_PLATFORM_PROVISIONING", "NOT_VERIFIED", "PENDING_VERIFICATION"].includes(enrollmentOf(d))
+  ).length;
+
+  const values = {
+    kpiProtected: protectedCount,
+    kpiMissing: missingCount,
+    kpiRecovered: recoveredCount,
+    kpiPending: pendingCount
+  };
+  Object.entries(values).forEach(([id, value]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  });
+}
+
+
+/* ============================================================
    TAB SWITCHING
 ============================================================ */
 
@@ -1179,10 +1289,13 @@ function switchTab(tabId) {
       `view-${tabId}`
     );
 
-  const targetBtn =
-    document.getElementById(
-      `tab-btn-${tabId}`
-    );
+  let navId = `tab-btn-${tabId}`;
+  if (tabId === "paywall") {
+    navId = sessionUser && sessionUser.role === "customer"
+      ? "tab-btn-paywall"
+      : "tab-btn-device-registry";
+  }
+  const targetBtn = document.getElementById(navId);
 
   if (targetView) {
     targetView.classList.remove(
@@ -1194,6 +1307,10 @@ function switchTab(tabId) {
     targetBtn.classList.add(
       "active-tab"
     );
+  }
+
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    toggleSidebar(false);
   }
 
   if (tabId === "users" && sessionUser && sessionUser.role === "admin") {
@@ -1542,6 +1659,8 @@ async function loadInitialData() {
       Array.isArray(devices)
         ? devices
         : [];
+
+    updateDashboardKpis(deviceCache);
 
     renderDeviceRegistry(
       deviceCache
@@ -1916,7 +2035,8 @@ async function updateRecoveryCaseStatus(caseId, status) {
 ============================================================ */
 
 async function loadDevicePreview(
-  deviceId
+  deviceId,
+  openDrawer = true
 ) {
   if (!deviceId) return;
 
@@ -1949,6 +2069,8 @@ async function loadDevicePreview(
   caseBody.classList.add(
     "hidden"
   );
+  const drawerBackdrop = document.getElementById("detailDrawerBackdrop");
+  if (drawerBackdrop) drawerBackdrop.classList.add("hidden");
 
   const selector =
     document.getElementById(
@@ -2531,6 +2653,9 @@ async function loadDevicePreview(
     caseBody.classList.remove(
       "hidden"
     );
+    if (openDrawer && drawerBackdrop) {
+      drawerBackdrop.classList.remove("hidden");
+    }
 
 
   /* ==========================================================
