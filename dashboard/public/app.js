@@ -1090,45 +1090,107 @@ function renderUsers(users) {
 
   grid.innerHTML = "";
   if (empty) empty.classList.toggle("hidden", users.length > 0);
+  if (!users.length) return;
+
+  const table = document.createElement("table");
+  table.className = "data-table";
+  table.innerHTML = `
+    <thead><tr>
+      <th>Customer / Agent</th><th>Primary contact</th><th>Alternative contact</th>
+      <th>Role</th><th>Devices</th><th>Registered</th><th></th>
+    </tr></thead><tbody></tbody>`;
+  const body = table.querySelector("tbody");
 
   users.forEach(user => {
-    const card = document.createElement("article");
-    card.className = "bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3";
-
-    const roleTone = user.role === "admin"
-      ? "bg-cyan-950 text-cyan-300 border-cyan-800"
-      : user.role === "operator"
-        ? "bg-amber-950 text-amber-300 border-amber-800"
-        : "bg-slate-800 text-slate-300 border-slate-700";
-
-    const created = user.created_at
-      ? new Date(user.created_at).toLocaleDateString()
-      : "Not available";
-
-    card.innerHTML = `
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="text-sm font-bold text-white break-words">${escapeHtml(user.full_name_omang)}</h3>
-          <p class="text-[11px] text-slate-500 font-mono mt-1">User #${escapeHtml(user.user_id)}</p>
-        </div>
-        <span class="shrink-0 rounded-full border px-2 py-1 text-[10px] uppercase font-bold ${roleTone}">${escapeHtml(user.role)}</span>
-      </div>
-      <div class="space-y-1 text-xs">
-        <p class="text-slate-300"><span class="text-slate-500">Primary contact:</span> ${escapeHtml(user.primary_contact || "—")}</p>
-        <p class="text-slate-300"><span class="text-slate-500">Alternative contact:</span> ${escapeHtml(user.alt_contact || "—")}</p>
-        <p class="text-slate-500">Registered: ${escapeHtml(created)}</p>
-      </div>
-      <div class="flex items-center justify-between border-t border-slate-800 pt-3">
-        <span class="text-xs text-cyan-300 font-semibold">${Number(user.device_count || 0)} device(s)</span>
-        <button type="button" class="view-user-devices rounded-lg border border-cyan-800 bg-cyan-950/50 px-3 py-2 text-xs text-cyan-200 hover:bg-cyan-900">View devices</button>
-      </div>
-    `;
-
-    card.querySelector(".view-user-devices").addEventListener("click", () => {
+    const row = document.createElement("tr");
+    row.className = "data-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    const created = user.created_at ? new Date(user.created_at).toLocaleDateString() : "—";
+    const role = String(user.role || "customer").toLowerCase();
+    row.innerHTML = `
+      <td><strong>${escapeHtml(user.full_name_omang || "Unnamed account")}</strong><small>Account #${escapeHtml(user.user_id)}</small></td>
+      <td>${escapeHtml(user.primary_contact || "—")}</td>
+      <td>${escapeHtml(user.alt_contact || "—")}</td>
+      <td><span class="table-badge role-${escapeHtml(role)}">${escapeHtml(role)}</span></td>
+      <td><strong>${Number(user.device_count || 0)}</strong></td>
+      <td>${escapeHtml(created)}</td>
+      <td><button type="button" class="table-action view-user-devices">View devices</button></td>`;
+    row.addEventListener("click", () => openUserDetail(user.user_id));
+    row.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openUserDetail(user.user_id);
+      }
+    });
+    row.querySelector(".view-user-devices").addEventListener("click", event => {
+      event.stopPropagation();
       showDevicesForUser(user.user_id);
     });
-    grid.appendChild(card);
+    body.appendChild(row);
   });
+
+  grid.appendChild(table);
+}
+
+function openUserDetail(userId) {
+  const user = usersCache.find(item => Number(item.user_id) === Number(userId));
+  if (!user) return;
+  const drawer = document.getElementById("userDetailDrawer");
+  const backdrop = document.getElementById("userDetailBackdrop");
+  const content = document.getElementById("userDetailContent");
+  if (!drawer || !backdrop || !content) return;
+
+  const devices = deviceCache.filter(device => Number(device.user_id) === Number(userId));
+  const created = user.created_at ? new Date(user.created_at).toLocaleString() : "Not available";
+  content.innerHTML = `
+    <div class="user-profile-card">
+      <div class="user-avatar"><i class="fa-solid fa-user"></i></div>
+      <div><h3>${escapeHtml(user.full_name_omang || "Unnamed account")}</h3><p>Account #${escapeHtml(user.user_id)}</p></div>
+    </div>
+    <div class="user-detail-list">
+      <div><span>Primary contact</span><strong>${escapeHtml(user.primary_contact || "—")}</strong></div>
+      <div><span>Alternative contact</span><strong>${escapeHtml(user.alt_contact || "—")}</strong></div>
+      <div><span>Account role</span><strong>${escapeHtml(user.role || "customer")}</strong></div>
+      <div><span>Registered</span><strong>${escapeHtml(created)}</strong></div>
+      <div><span>Registered devices</span><strong>${devices.length}</strong></div>
+    </div>
+    <div class="drawer-device-list">
+      <div class="flex items-center justify-between"><h4>Associated devices</h4><span>${devices.length} total</span></div>
+      ${devices.length ? devices.map(device => `
+        <button type="button" class="drawer-device-item" data-device-id="${escapeHtml(device.device_id)}">
+          <span><strong>${escapeHtml([device.brand, device.model].filter(Boolean).join(" ") || "Device")}</strong><small>${escapeHtml(device.hardware_identifier || "No hardware identifier")}</small></span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>`).join("") : '<p class="text-xs text-slate-500 py-3">No devices registered to this account.</p>'}
+    </div>
+    <button type="button" id="userDrawerViewDevices" class="drawer-primary-action">Open this customer's devices</button>`;
+
+  content.querySelectorAll(".drawer-device-item").forEach(button => {
+    button.addEventListener("click", () => {
+      const deviceId = Number(button.dataset.deviceId);
+      closeUserDetail();
+      switchTab("paywall");
+      selectRegisteredDevice(deviceId);
+    });
+  });
+  document.getElementById("userDrawerViewDevices").addEventListener("click", () => {
+    closeUserDetail();
+    showDevicesForUser(userId);
+  });
+
+  backdrop.classList.remove("hidden");
+  drawer.classList.add("is-open");
+  drawer.setAttribute("aria-hidden", "false");
+}
+
+function closeUserDetail() {
+  const drawer = document.getElementById("userDetailDrawer");
+  const backdrop = document.getElementById("userDetailBackdrop");
+  if (drawer) {
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) backdrop.classList.add("hidden");
 }
 
 function filterUsers(query) {
@@ -1240,6 +1302,11 @@ function updateDashboardKpis(devices = deviceCache) {
   const enrollmentOf = d => String(d.enrollment_status || (d.enrollment && d.enrollment.enrollment_status) || "").toUpperCase();
   const protectionOf = d => String(d.protection_status || (d.enrollment && d.enrollment.protection_status) || "").toUpperCase();
 
+  const hasEnrollmentMetadata = list.some(d =>
+    Object.prototype.hasOwnProperty.call(d, "enrollment_status") ||
+    Object.prototype.hasOwnProperty.call(d, "protection_status") ||
+    Boolean(d.enrollment)
+  );
   const protectedCount = list.filter(d =>
     ["ACTIVE", "PROTECTED", "VERIFIED"].includes(protectionOf(d)) ||
     statusOf(d) === "protected"
@@ -1253,10 +1320,10 @@ function updateDashboardKpis(devices = deviceCache) {
   ).length;
 
   const values = {
-    kpiProtected: protectedCount,
+    kpiProtected: hasEnrollmentMetadata ? protectedCount : "—",
     kpiMissing: missingCount,
     kpiRecovered: recoveredCount,
-    kpiPending: pendingCount
+    kpiPending: hasEnrollmentMetadata ? pendingCount : "—"
   };
   Object.entries(values).forEach(([id, value]) => {
     const el = document.getElementById(id);
