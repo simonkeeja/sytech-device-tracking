@@ -771,6 +771,15 @@
   </div>
   </div>
 
+  <div id="userDetailBackdrop" class="detail-drawer-backdrop hidden" onclick="closeUserDetail()"></div>
+  <aside id="userDetailDrawer" class="user-detail-drawer" aria-label="Customer account details" aria-hidden="true">
+    <div class="detail-drawer-heading">
+      <div><p class="eyebrow">ACCOUNT DETAILS</p><h2 class="text-lg font-semibold text-white">Customer profile</h2></div>
+      <button type="button" onclick="closeUserDetail()" aria-label="Close customer details"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="userDetailContent" class="mt-5 space-y-4"></div>
+  </aside>
+
   <button onclick="openMasterPinModal()" class="fixed bottom-5 left-5 rounded-lg bg-slate-800 p-3 text-sm text-white" id="backupPinAction" hidden>Backup PIN / demo reset</button>
 
   <!-- MODAL: MASTER BACKUP PIN VERIFICATION (FALSE ALARM EXIT) -->
