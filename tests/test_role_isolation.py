@@ -86,6 +86,8 @@ def test_partner_agent_isolated_from_customer_and_recovery_data(role_test_contex
     assert client.get("/api/recovery-cases", headers=headers).status_code == 403
     assert client.get("/api/users", headers=headers).status_code == 403
     assert client.get(f'/api/devices/{ctx["owner_device"]}', headers=headers).status_code == 403
+    assert client.get(f'/api/devices/{ctx["owner_device"]}/enrollment', headers=headers).status_code == 403
+    assert client.get(f'/api/devices/{ctx["owner_device"]}/recovery-cases', headers=headers).status_code == 403
 
 
 def test_operator_sees_only_active_recovery_devices_and_not_user_directory(role_test_context):
@@ -99,6 +101,7 @@ def test_operator_sees_only_active_recovery_devices_and_not_user_directory(role_
     assert ctx["stranger_device"] not in ids
     assert client.get("/api/users", headers=headers).status_code == 403
     assert client.get("/api/recovery-cases", headers=headers).status_code == 200
+    assert client.get(f'/api/devices/{ctx["stranger_device"]}/enrollment', headers=headers).status_code == 403
 
 
 def test_admin_has_staff_access_and_partner_only_routes_remain_isolated(role_test_context):
@@ -109,3 +112,26 @@ def test_admin_has_staff_access_and_partner_only_routes_remain_isolated(role_tes
     assert client.get("/api/users", headers=headers).status_code == 200
     assert client.get("/api/admin/partners", headers=headers).status_code == 200
     assert client.get("/api/partner/portal", headers=headers).status_code == 403
+
+
+def test_forensic_pdf_is_case_scoped_and_role_protected(role_test_context):
+    ctx = role_test_context
+    client = ctx["client"]
+    case = client.get("/api/recovery-cases", headers=ctx["owner_headers"]).json()[0]
+    case_id = case["case_id"]
+    own_report = client.get(
+        f"/api/recovery-cases/{case_id}/forensic-report.pdf",
+        headers=ctx["owner_headers"],
+    )
+    assert own_report.status_code == 200
+    assert own_report.headers["content-type"] == "application/pdf"
+    assert len(own_report.headers["x-sytech-snapshot-sha256"]) == 64
+    assert own_report.content.startswith(b"%PDF")
+    assert client.get(
+        f"/api/recovery-cases/{case_id}/forensic-report.pdf",
+        headers=ctx["stranger_headers"],
+    ).status_code == 403
+    assert client.get(
+        f"/api/recovery-cases/{case_id}/forensic-report.pdf",
+        headers=ctx["partner_headers"],
+    ).status_code == 403
