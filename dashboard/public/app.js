@@ -1656,7 +1656,8 @@ async function loadRecoveryWorkflow(deviceId) {
     if (!cases.length) {
       const empty = document.createElement("p"); empty.className = "text-xs text-slate-500";
       empty.textContent = "No recovery reports recorded for this device."; history.append(empty);
-    } else cases.forEach(item => {
+    } else {
+      for (const item of cases) {
       const row = document.createElement("div"); row.className = "rounded-lg border border-slate-800 bg-slate-950/70 p-3";
       const heading = document.createElement("p"); heading.className = "text-xs font-bold text-slate-200";
       heading.textContent = "Case #" + item.case_id + " · " + item.incident_type + " · " + item.case_status;
@@ -1679,7 +1680,8 @@ async function loadRecoveryWorkflow(deviceId) {
         }
       } catch (_) { /* Keep the case summary visible if event history is temporarily unavailable. */ }
       history.append(row);
-    });
+      }
+    }
     if (staff) await loadStaffRecoveryQueue();
   } catch (error) { notify(error.message || "Could not load recovery cases.", "error"); }
 }
