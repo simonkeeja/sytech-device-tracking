@@ -46,6 +46,41 @@ def get_user_by_contact(primary_contact: str) -> Optional[Dict[str, Any]]:
     finally:
         conn.close()
 
+def list_users_with_device_counts() -> List[Dict[str, Any]]:
+    """
+    Return a safe admin-facing user directory.
+    Password hashes and other authentication secrets are never selected.
+    """
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            """
+            SELECT
+                u.user_id,
+                u.full_name_omang,
+                u.primary_contact,
+                u.alt_contact,
+                u.role,
+                u.created_at,
+                COUNT(d.device_id) AS device_count
+            FROM users AS u
+            LEFT JOIN devices AS d
+                ON d.user_id = u.user_id
+            GROUP BY
+                u.user_id,
+                u.full_name_omang,
+                u.primary_contact,
+                u.alt_contact,
+                u.role,
+                u.created_at
+            ORDER BY u.created_at DESC, u.user_id DESC
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
 def has_admin_user() -> bool:
     conn = get_db_connection()
     try:
