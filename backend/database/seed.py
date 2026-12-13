@@ -8,6 +8,7 @@ Seed script to initialize SYTECH Database with realistic test scenarios:
 from . import db, schema
 from ..services import ocr_service, osint_pipeline
 
+
 def _create_demo_consent(user_id: int, typed_name: str) -> int:
     """Create an explicit, isolated consent record for disposable demo fixtures."""
     from datetime import datetime, timezone
@@ -90,6 +91,9 @@ def run_seed():
     )
     osint_pipeline.execute_osint_cascade(dev1_id, intel1_id, "+26771234567")
 
+    # Each registered device must have its own single-use consent record.
+    consent2_id = _create_demo_consent(user_id, "Kagiso Molefe")
+
     # 3. Register Device 2 (Laptop)
     dev2_id = db.register_device(
         user_id=user_id,
@@ -99,7 +103,7 @@ def run_seed():
         hardware_identifier="5CD23910KL",
         purchase_price_bwp=12000.00,
         master_backup_pin="7924",
-        consent_id=consent1_id,
+        consent_id=consent2_id,
         platform="windows",
     )
     ocr_service.process_receipt_verification(
@@ -117,7 +121,7 @@ def run_seed():
         alt_contact="+267 74 888 777",
         password_hash="disabled-demo-account"
     )
-    consent2_id = _create_demo_consent(user2_id, "Lorato Boikanyo")
+    consent3_id = _create_demo_consent(user2_id, "Lorato Boikanyo")
     dev3_id = db.register_device(
         user_id=user2_id,
         device_type="smartphone",
@@ -125,7 +129,7 @@ def run_seed():
         model="iPhone 14 Pro",
         hardware_identifier="354890123456789",
         purchase_price_bwp=10000.00,
-        consent_id=consent2_id,
+        consent_id=consent3_id,
         platform="ios",
     )
     ocr_service.process_receipt_verification(
@@ -149,6 +153,7 @@ def run_seed():
     osint_pipeline.execute_osint_cascade(dev3_id, intel3_id, "+26772345678")
 
     print("Seed data initialized successfully.")
+
 
 if __name__ == "__main__":
     run_seed()
