@@ -1124,7 +1124,7 @@ function filterUsers(query) {
   renderUsers(filtered);
 }
 
-function showDevicesForUser(userId) {
+async function showDevicesForUser(userId) {
   const user = usersCache.find(item => Number(item.user_id) === Number(userId));
   const devices = deviceCache.filter(device => Number(device.user_id) === Number(userId));
 
@@ -1132,15 +1132,18 @@ function showDevicesForUser(userId) {
   const search = document.getElementById("deviceRegistrySearch");
   if (search) search.value = "";
 
+  if (devices.length > 0) {
+    await selectRegisteredDevice(devices[0].device_id);
+  }
+
+  // selectRegisteredDevice refreshes the full registry; restore this user's scoped view.
   renderDeviceRegistry(devices);
   const summary = document.getElementById("deviceRegistrySummary");
   if (summary) {
     summary.textContent = `${devices.length} device(s) registered to ${user ? user.full_name_omang : "this user"}`;
   }
 
-  if (devices.length > 0) {
-    selectRegisteredDevice(devices[0].device_id);
-  } else {
+  if (devices.length === 0) {
     notify("This user has no registered devices.", "info");
   }
 }
