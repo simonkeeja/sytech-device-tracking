@@ -36,6 +36,8 @@ from .database.contacts import normalize_contact
 from .database import db
 from .database.schema import USING_POSTGRES
 from . import security
+from .consent_enrollment import router as consent_enrollment_router
+from .recovery_cases import router as recovery_cases_router
 from .services import (
     osint_pipeline,
     technician_hub,
@@ -52,6 +54,10 @@ app = FastAPI(
     ),
     version="4.0",
 )
+
+
+app.include_router(consent_enrollment_router)
+app.include_router(recovery_cases_router)
 
 
 app.add_middleware(
@@ -143,6 +149,8 @@ class UserRegisterRequest(BaseModel):
 
 class DeviceRegisterRequest(BaseModel):
     user_id: int
+    consent_id: int = Field(gt=0)
+    platform: Literal["android", "ios", "macos", "windows"]
 
     device_type: Literal[
         "smartphone",
@@ -646,6 +654,22 @@ def register_device(
             ),
         )
 
+    if user["role"] != "customer" or req.user_id != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Device signup consent must be submitted by the registered owner.")
+
+    consent_conn = db.get_db_connection()
+    try:
+        consent_row = consent_conn.execute(
+            "SELECT consent_id, owner_user_id, tier FROM enrollment_consents WHERE consent_id = ?",
+            (req.consent_id,),
+        ).fetchone()
+        consent = dict(consent_row) if consent_row else None
+    finally:
+        consent_conn.close()
+
+    if not consent or consent["owner_user_id"] != req.user_id:
+        raise HTTPException(status_code=403, detail="A valid owner consent record is required before device registration.")
+
     owner = db.get_user(
         req.user_id
     )
@@ -672,6 +696,8 @@ def register_device(
                 req.master_backup_pin
             )
         ),
+        consent_id=req.consent_id,
+        platform=req.platform,
     )
 
     ocr_res = (

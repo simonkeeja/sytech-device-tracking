@@ -164,6 +164,19 @@
       </div>
 
       <div id="emptyDeviceNotice" class="hidden p-6 rounded-xl border border-slate-700">No devices yet. <button onclick="switchTab('ocr')" class="text-cyan-300 underline">Register your first device</button></div>
+      <section id="recoveryWorkflow" class="hidden mb-6 rounded-2xl border border-amber-800/70 bg-slate-900 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-lg font-bold text-white"><i class="fa-solid fa-shield-halved text-amber-400 mr-2"></i>Missing / Stolen Device Reporting</h2><p id="recoveryWorkflowHint" class="mt-1 text-xs text-slate-400">Report a missing or stolen device. All case actions are recorded.</p></div><span class="text-[10px] uppercase tracking-wider text-slate-400">Two-way recovery workflow</span></div>
+        <div id="ownerRecoveryControls" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label class="md:col-span-2 text-xs text-slate-300">Last known location (optional)<input id="recoveryLastSeenLocation" maxlength="500" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100" placeholder="e.g. Gaborone, Block 8" /></label>
+          <label class="md:col-span-2 text-xs text-slate-300">Additional details (optional)<textarea id="recoveryDescription" maxlength="4000" rows="2" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-sm text-slate-100" placeholder="When and where did you last have the device?"></textarea></label>
+          <button onclick="createRecoveryCase('MISSING')" class="rounded-lg border border-amber-700 bg-amber-950/60 px-4 py-2.5 text-sm font-bold text-amber-200">Mark as Missing</button>
+          <button onclick="createRecoveryCase('STOLEN')" class="rounded-lg border border-rose-700 bg-rose-950/60 px-4 py-2.5 text-sm font-bold text-rose-200">Report as Stolen</button>
+        </div>
+        <div id="activeRecoveryCase" class="hidden rounded-xl border border-amber-800/60 bg-slate-950 p-4"></div>
+        <div id="recoveryCaseHistory" class="space-y-2"></div>
+        <div id="staffRecoveryQueue" class="hidden border-t border-slate-800 pt-4"><div class="flex items-center justify-between gap-3"><h3 class="text-sm font-bold text-white">Recovery case queue</h3><button onclick="loadRecoveryWorkflow(currentDeviceId)" class="text-xs text-cyan-300 underline">Refresh cases</button></div><div id="staffRecoveryCases" class="mt-3 space-y-2"></div></div>
+        <p class="text-[11px] text-slate-500">Reporting a device does not itself locate, lock or disable it. Remote commands require a supported, consented device enrollment.</p>
+      </section>
       <!-- MAIN PAYWALL BODY -->
       <div id="caseBody" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
 
@@ -530,6 +543,30 @@
                   <option value="Incredible Connection - Gaborone">Incredible Connection - Gaborone</option>
                 </select>
               </div>
+            </div>
+
+            <div class="rounded-xl border border-cyan-800 bg-cyan-950/30 p-4 space-y-3">
+              <h4 class="text-sm font-bold text-cyan-200">Owner consent and protection tier</h4>
+              <p class="text-xs text-slate-300">Standard mode keeps your current setup. Fully Managed requires supported provisioning and may require a backup and factory reset.</p>
+              <label class="block text-xs text-slate-300">Protection tier
+                <select id="regEnrollmentTier" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100">
+                  <option value="standard">Tier 1 — Standard Protection</option>
+                  <option value="fully_managed">Tier 2 — Maximum Managed Protection</option>
+                </select>
+              </label>
+              <label class="block text-xs text-slate-300">Device platform
+                <select id="regPlatform" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100">
+                  <option value="android">Android</option><option value="ios">iPhone / iOS</option><option value="windows">Windows</option><option value="macos">macOS</option>
+                </select>
+              </label>
+              <label class="block text-xs text-slate-300">Type your full registered name
+                <input id="regConsentName" type="text" autocomplete="name" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100" />
+              </label>
+              <label class="flex items-start gap-2 text-xs text-slate-300">
+                <input id="regConsentCheck" type="checkbox" class="mt-0.5" />
+                <span>I am the registered owner and explicitly consent to SYTECH enrolling this device in the selected tier and processing the device data required for the described protection. I understand Tier 2 depends on supported platform enrollment and is not universally reset-proof.</span>
+              </label>
+              <p class="text-[11px] text-slate-400">Your consent version, account, date/time, IP address and browser details are recorded before device registration.</p>
             </div>
 
             <div>

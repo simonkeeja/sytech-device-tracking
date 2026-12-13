@@ -405,7 +405,17 @@ function updateCaseHeader(preview) {
       "deviceLastPing"
     );
 
-  if (
+  if (["missing", "stolen"].includes(String(device.current_status || "").toLowerCase())) {
+    badge.className = "px-2.5 py-1 text-xs font-bold rounded-md uppercase tracking-wider bg-rose-950 text-rose-200 border border-rose-800";
+    badge.textContent = String(device.current_status).toUpperCase() + " · RECOVERY CASE";
+    lastPing.textContent = "A recovery report is open. Check the recovery workflow below for updates.";
+    setWorkflow("review", "This device has been reported missing or stolen. Follow the recovery case updates below.");
+  } else if (String(device.current_status || "").toLowerCase() === "recovered") {
+    badge.className = "px-2.5 py-1 text-xs font-bold rounded-md uppercase tracking-wider bg-emerald-950 text-emerald-200 border border-emerald-800";
+    badge.textContent = "RECOVERED";
+    lastPing.textContent = "Recovery has been reported. Review the case history below.";
+    setWorkflow("complete", "The device has been reported recovered. The case history remains available.");
+  } else if (
     device.current_status === "secured" &&
     preview.status !==
       "no_telemetry_yet"
@@ -1610,6 +1620,155 @@ function refreshCurrentDevice() {
 }
 
 
+/* TWO-WAY MISSING / STOLEN RECOVERY WORKFLOW */
+async function loadRecoveryWorkflow(deviceId) {
+  const panel = document.getElementById("recoveryWorkflow");
+  if (!panel || !deviceId || !sessionUser) return;
+  panel.classList.remove("hidden");
+  const staff = ["operator", "admin"].includes(sessionUser.role);
+  document.getElementById("ownerRecoveryControls").classList.toggle("hidden", staff);
+  document.getElementById("staffRecoveryQueue").classList.toggle("hidden", !staff);
+  try {
+    const response = await fetch(API_BASE + "/api/devices/" + deviceId + "/recovery-cases");
+    if (!response.ok) throw new Error("Could not load recovery history.");
+    const cases = await response.json();
+    const history = document.getElementById("recoveryCaseHistory");
+    const activeBox = document.getElementById("activeRecoveryCase");
+    history.replaceChildren(); activeBox.replaceChildren();
+    const active = cases.find(x => ["OPEN", "INVESTIGATING"].includes(x.case_status));
+    if (active) {
+      activeBox.classList.remove("hidden");
+      const title = document.createElement("p");
+      title.className = "font-bold text-amber-200";
+      title.textContent = active.incident_type + " report · Case #" + active.case_id + " · " + active.case_status;
+      const detail = document.createElement("p");
+      detail.className = "mt-1 text-xs text-slate-300";
+      detail.textContent = [active.last_seen_location, active.incident_description].filter(Boolean).join(" — ") || "No additional details supplied.";
+      activeBox.append(title, detail);
+      if (!staff) {
+        const recover = document.createElement("button");
+        recover.type = "button"; recover.className = "mt-3 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white";
+        recover.textContent = "I have recovered this device";
+        recover.onclick = () => reportDeviceRecovered(active.case_id);
+        activeBox.append(recover);
+      }
+    } else activeBox.classList.add("hidden");
+    if (!cases.length) {
+      const empty = document.createElement("p"); empty.className = "text-xs text-slate-500";
+      empty.textContent = "No recovery reports recorded for this device."; history.append(empty);
+    } else {
+      for (const item of cases) {
+      const row = document.createElement("div"); row.className = "rounded-lg border border-slate-800 bg-slate-950/70 p-3";
+      const heading = document.createElement("p"); heading.className = "text-xs font-bold text-slate-200";
+      heading.textContent = "Case #" + item.case_id + " · " + item.incident_type + " · " + item.case_status;
+      const date = document.createElement("p"); date.className = "mt-1 text-[11px] text-slate-500";
+      date.textContent = "Reported: " + (item.opened_at ? new Date(item.opened_at).toLocaleString() : "Date unavailable");
+      row.append(heading, date);
+      try {
+        const detailResponse = await fetch(API_BASE + "/api/recovery-cases/" + item.case_id);
+        if (detailResponse.ok) {
+          const detail = await detailResponse.json();
+          (detail.events || []).forEach(event => {
+            const line = document.createElement("p");
+            line.className = "mt-2 border-l border-slate-700 pl-2 text-[11px] text-slate-400";
+            line.textContent = (event.event_type || "UPDATE").replaceAll("_", " ") + " · " +
+              (event.actor_name || "SYTECH") + " · " +
+              (event.created_at ? new Date(event.created_at).toLocaleString() : "") +
+              (event.message ? " — " + event.message : "");
+            row.append(line);
+          });
+        }
+      } catch (_) { /* Keep the case summary visible if event history is temporarily unavailable. */ }
+      history.append(row);
+      }
+    }
+    if (staff) await loadStaffRecoveryQueue();
+  } catch (error) { notify(error.message || "Could not load recovery cases.", "error"); }
+}
+
+async function createRecoveryCase(incidentType) {
+  if (!currentDeviceId || sessionUser?.role !== "customer") return;
+  const description = document.getElementById("recoveryDescription").value.trim();
+  const location = document.getElementById("recoveryLastSeenLocation").value.trim();
+  if (!window.confirm(incidentType === "STOLEN" ? "Confirm you are reporting this device as stolen." : "Confirm this device is missing.")) return;
+  try {
+    const response = await fetch(API_BASE + "/api/devices/" + currentDeviceId + "/recovery-cases", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ incident_type: incidentType, description: description, last_seen_location: location || null })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not open recovery case.");
+    notify("Recovery case #" + data.case_id + " recorded.", "success");
+    document.getElementById("recoveryDescription").value = "";
+    document.getElementById("recoveryLastSeenLocation").value = "";
+    await loadRecoveryWorkflow(currentDeviceId); await loadInitialData();
+  } catch (error) { notify(error.message, "error"); }
+}
+
+async function reportDeviceRecovered(caseId) {
+  const message = window.prompt("Add a note confirming how the device was recovered:", "Device recovered by the owner.");
+  if (!message || !message.trim()) return;
+  try {
+    const response = await fetch(API_BASE + "/api/recovery-cases/" + caseId + "/recover", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: message.trim() })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not update recovery case.");
+    notify("Device recovery has been recorded.", "success");
+    await loadRecoveryWorkflow(currentDeviceId); await loadInitialData();
+  } catch (error) { notify(error.message, "error"); }
+}
+
+async function loadStaffRecoveryQueue() {
+  const target = document.getElementById("staffRecoveryCases");
+  if (!target || !["operator", "admin"].includes(sessionUser?.role)) return;
+  try {
+    const response = await fetch(API_BASE + "/api/recovery-cases");
+    if (!response.ok) throw new Error("Could not load recovery queue.");
+    const cases = await response.json(); target.replaceChildren();
+    const open = cases.filter(x => ["OPEN", "INVESTIGATING"].includes(x.case_status));
+    if (!open.length) {
+      const empty = document.createElement("p"); empty.className = "text-xs text-slate-500";
+      empty.textContent = "There are no open recovery cases."; target.append(empty); return;
+    }
+    open.forEach(item => {
+      const card = document.createElement("div"); card.className = "rounded-lg border border-slate-800 bg-slate-950 p-3";
+      const title = document.createElement("p"); title.className = "text-xs font-bold text-white";
+      title.textContent = "#" + item.case_id + " · " + item.incident_type + " · " + (item.brand || "") + " " + (item.model || "");
+      const owner = document.createElement("p"); owner.className = "mt-1 text-xs text-slate-400";
+      owner.textContent = "Owner: " + (item.owner_name || "Unknown") + " · " + item.case_status;
+      card.append(title, owner);
+      if (item.case_status === "OPEN") {
+        const button = document.createElement("button"); button.className = "mt-2 mr-2 rounded bg-amber-800 px-2 py-1 text-[11px] font-bold text-white";
+        button.textContent = "Mark investigating"; button.onclick = () => updateRecoveryCaseStatus(item.case_id, "INVESTIGATING"); card.append(button);
+      }
+      const recovered = document.createElement("button");
+      recovered.className = "mt-2 rounded bg-emerald-800 px-2 py-1 text-[11px] font-bold text-white";
+      recovered.textContent = "Confirm recovered";
+      recovered.onclick = () => updateRecoveryCaseStatus(item.case_id, "RECOVERED");
+      card.append(recovered);
+      target.append(card);
+    });
+  } catch (error) { notify(error.message, "error"); }
+}
+
+async function updateRecoveryCaseStatus(caseId, status) {
+  const message = window.prompt("Add an audit note for this status change:", "Case status updated to " + status + ".");
+  if (!message || !message.trim()) return;
+  try {
+    const response = await fetch(API_BASE + "/api/recovery-cases/" + caseId + "/status", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: status, message: message.trim() })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not update case.");
+    notify("Case #" + caseId + " updated.", "success");
+    await loadRecoveryWorkflow(currentDeviceId);
+  } catch (error) { notify(error.message, "error"); }
+}
+
+
 /* ============================================================
    DEVICE PREVIEW
 ============================================================ */
@@ -1710,6 +1869,8 @@ async function loadDevicePreview(
     currentPreview = data;
 
     updateCaseHeader(data);
+
+    loadRecoveryWorkflow(currentDeviceId);
 
     renderDeviceRegistry(
       deviceCache
@@ -3205,6 +3366,22 @@ async function submitNewDeviceWithReceipt() {
 
   try {
 
+    if (!sessionUser || sessionUser.role !== "customer" || Number(userId) !== Number(sessionUser.user_id)) {
+      throw new Error("Sign in to the device owner's customer account to provide owner consent.");
+    }
+    const consentName = document.getElementById("regConsentName").value.trim();
+    const consentAccepted = document.getElementById("regConsentCheck").checked;
+    const enrollmentTier = document.getElementById("regEnrollmentTier").value;
+    const platform = document.getElementById("regPlatform").value;
+    if (!consentAccepted || !consentName) throw new Error("Enter the registered owner's full name and accept the consent agreement.");
+    const consentResponse = await fetch(API_BASE + "/api/enrollment/consents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: enrollmentTier, channel: "online_checkout", typed_full_name: consentName, consent_given: true })
+    });
+    const consentData = await consentResponse.json();
+    if (!consentResponse.ok) throw new Error(consentData.detail || "Consent could not be recorded.");
+
     const res =
       await fetch(
         `${API_BASE}/api/devices/register`,
@@ -3220,6 +3397,12 @@ async function submitNewDeviceWithReceipt() {
             JSON.stringify({
               user_id:
                 parseInt(userId),
+
+              consent_id:
+                consentData.consent_id,
+
+              platform:
+                platform,
 
               device_type:
                 "smartphone",
@@ -3267,7 +3450,7 @@ async function submitNewDeviceWithReceipt() {
 
 
       resultBox.textContent =
-        `Device #${data.device_id} registered. Receipt and identity unverified. Estimated fee: P${fee.toFixed(2)}.`;
+        `Device #${data.device_id} registered with recorded owner consent. Enrollment is pending device setup; protection is not active until verified. Estimated fee: P${fee.toFixed(2)}.`;
 
 
       await loadInitialData();
