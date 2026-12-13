@@ -26,6 +26,7 @@ window.fetch = (input, init = {}) => {
 
 let currentDeviceId = null;
 let deviceCache = [];
+let usersCache = [];
 let previewRequest = 0;
 let currentPreview = null;
 let currentDevice = null;
@@ -1012,6 +1013,140 @@ function handleIncomingWsEvent(
 
 
 /* ============================================================
+   ADMIN USERS DIRECTORY
+============================================================ */
+
+async function loadUsers() {
+  const summary = document.getElementById("usersDirectorySummary");
+  const grid = document.getElementById("usersDirectoryGrid");
+  const empty = document.getElementById("usersDirectoryEmpty");
+  const error = document.getElementById("usersDirectoryError");
+  if (!sessionUser || sessionUser.role !== "admin") return;
+
+  if (error) {
+    error.textContent = "";
+    error.classList.add("hidden");
+  }
+  if (summary) summary.textContent = "Loading registered users…";
+
+  try {
+    const response = await fetch(`${API_BASE}/api/users`);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.detail || "Could not load registered users.");
+    }
+
+    const users = await response.json();
+    usersCache = Array.isArray(users) ? users : [];
+    renderUsers(usersCache);
+
+    if (summary) {
+      const totalDevices = usersCache.reduce((sum, user) => sum + Number(user.device_count || 0), 0);
+      summary.textContent = `${usersCache.length} registered users • ${totalDevices} registered devices across these accounts`;
+    }
+    if (empty) empty.classList.toggle("hidden", usersCache.length > 0);
+  } catch (err) {
+    usersCache = [];
+    if (grid) grid.innerHTML = "";
+    if (empty) empty.classList.add("hidden");
+    if (summary) summary.textContent = "Users could not be loaded.";
+    if (error) {
+      error.textContent = err.message || "Could not load registered users.";
+      error.classList.remove("hidden");
+    }
+  }
+}
+
+function renderUsers(users) {
+  const grid = document.getElementById("usersDirectoryGrid");
+  const empty = document.getElementById("usersDirectoryEmpty");
+  if (!grid) return;
+
+  grid.innerHTML = "";
+  if (empty) empty.classList.toggle("hidden", users.length > 0);
+
+  users.forEach(user => {
+    const card = document.createElement("article");
+    card.className = "bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3";
+
+    const roleTone = user.role === "admin"
+      ? "bg-cyan-950 text-cyan-300 border-cyan-800"
+      : user.role === "operator"
+        ? "bg-amber-950 text-amber-300 border-amber-800"
+        : "bg-slate-800 text-slate-300 border-slate-700";
+
+    const created = user.created_at
+      ? new Date(user.created_at).toLocaleDateString()
+      : "Not available";
+
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h3 class="text-sm font-bold text-white break-words">${escapeHtml(user.full_name_omang)}</h3>
+          <p class="text-[11px] text-slate-500 font-mono mt-1">User #${escapeHtml(user.user_id)}</p>
+        </div>
+        <span class="shrink-0 rounded-full border px-2 py-1 text-[10px] uppercase font-bold ${roleTone}">${escapeHtml(user.role)}</span>
+      </div>
+      <div class="space-y-1 text-xs">
+        <p class="text-slate-300"><span class="text-slate-500">Primary contact:</span> ${escapeHtml(user.primary_contact || "—")}</p>
+        <p class="text-slate-300"><span class="text-slate-500">Alternative contact:</span> ${escapeHtml(user.alt_contact || "—")}</p>
+        <p class="text-slate-500">Registered: ${escapeHtml(created)}</p>
+      </div>
+      <div class="flex items-center justify-between border-t border-slate-800 pt-3">
+        <span class="text-xs text-cyan-300 font-semibold">${Number(user.device_count || 0)} device(s)</span>
+        <button type="button" class="view-user-devices rounded-lg border border-cyan-800 bg-cyan-950/50 px-3 py-2 text-xs text-cyan-200 hover:bg-cyan-900">View devices</button>
+      </div>
+    `;
+
+    card.querySelector(".view-user-devices").addEventListener("click", () => {
+      showDevicesForUser(user.user_id);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function filterUsers(query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) {
+    renderUsers(usersCache);
+    return;
+  }
+
+  const filtered = usersCache.filter(user =>
+    [
+      user.user_id,
+      user.full_name_omang,
+      user.primary_contact,
+      user.alt_contact,
+      user.role
+    ].some(value => String(value == null ? "" : value).toLowerCase().includes(needle))
+  );
+  renderUsers(filtered);
+}
+
+function showDevicesForUser(userId) {
+  const user = usersCache.find(item => Number(item.user_id) === Number(userId));
+  const devices = deviceCache.filter(device => Number(device.user_id) === Number(userId));
+
+  switchTab("paywall");
+  const search = document.getElementById("deviceRegistrySearch");
+  if (search) search.value = "";
+
+  renderDeviceRegistry(devices);
+  const summary = document.getElementById("deviceRegistrySummary");
+  if (summary) {
+    summary.textContent = `${devices.length} device(s) registered to ${user ? user.full_name_omang : "this user"}`;
+  }
+
+  if (devices.length > 0) {
+    selectRegisteredDevice(devices[0].device_id);
+  } else {
+    notify("This user has no registered devices.", "info");
+  }
+}
+
+
+/* ============================================================
    TAB SWITCHING
 ============================================================ */
 
@@ -1056,6 +1191,10 @@ function switchTab(tabId) {
     targetBtn.classList.add(
       "active-tab"
     );
+  }
+
+  if (tabId === "users" && sessionUser && sessionUser.role === "admin") {
+    loadUsers();
   }
 
   if (
