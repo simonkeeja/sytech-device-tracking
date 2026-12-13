@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import security
 from .database import db
+from .database.contacts import normalize_contact
 from .services.otp_delivery import get_otp_provider
 
 router = APIRouter(tags=["Partner portal"])
@@ -80,6 +81,9 @@ def create_partner_profile(payload: PartnerProfileRequest, user=Depends(security
 def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=Depends(security.current_user)):
     _require_partner(user)
     security.limit_attempts(("partner-intake", user["user_id"]), limit=10, window=3600)
+    owner_contact = normalize_contact(payload.owner_contact)
+    if not owner_contact:
+        raise HTTPException(status_code=400, detail="A valid owner contact is required.")
     conn = db.get_db_connection()
     try:
         profile = conn.execute(
@@ -89,7 +93,7 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
         if not profile:
             raise HTTPException(status_code=403, detail="Partner cafe must be approved before taking enrollments.")
         owner = db.get_user(payload.owner_user_id)
-        if not owner or owner["primary_contact"] != payload.owner_contact:
+        if not owner or owner["primary_contact"] != owner_contact:
             raise HTTPException(status_code=400, detail="Owner account and verified contact do not match.")
         otp = f"{secrets.randbelow(1_000_000):06d}"
         expires = datetime.now(timezone.utc) + timedelta(minutes=OTP_TTL_MINUTES)
@@ -100,7 +104,7 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
                 otp_expires_at, otp_attempt_count, intake_status, created_at)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,'PENDING_OWNER_VERIFICATION',?)
                RETURNING intake_id""",
-            (user["user_id"], payload.owner_user_id, payload.owner_contact, payload.tier,
+            (user["user_id"], payload.owner_user_id, owner_contact, payload.tier,
              payload.platform, payload.device_type, payload.brand.strip(), payload.model.strip(),
              payload.hardware_identifier.strip(), payload.purchase_price_bwp,
              _hash_otp(0, otp), expires.isoformat(), datetime.now(timezone.utc).isoformat()),
@@ -117,7 +121,7 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
         conn.close()
 
     try:
-        delivery = get_otp_provider().send(payload.owner_contact, otp)
+        delivery = get_otp_provider().send(owner_contact, otp)
     except Exception as exc:
         conn = db.get_db_connection()
         try:
