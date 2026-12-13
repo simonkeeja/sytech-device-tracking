@@ -153,7 +153,12 @@ def verify_partner_owner(intake_id: int, payload: VerifyOwnerOtpRequest, user=De
         intake = dict(row)
         if intake["intake_status"] != "PENDING_OWNER_VERIFICATION":
             raise HTTPException(status_code=409, detail="Intake is not awaiting owner verification.")
-        if datetime.fromisoformat(intake["otp_expires_at"]) <= datetime.now(timezone.utc):
+        expiry = intake["otp_expires_at"]
+        if isinstance(expiry, str):
+            expiry = datetime.fromisoformat(expiry)
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= datetime.now(timezone.utc):
             conn.execute("UPDATE partner_intakes SET intake_status='OTP_EXPIRED' WHERE intake_id=?", (intake_id,))
             conn.commit()
             raise HTTPException(status_code=410, detail="Owner verification code has expired.")
@@ -181,18 +186,24 @@ def verify_partner_owner(intake_id: int, payload: VerifyOwnerOtpRequest, user=De
              intake["otp_expires_at"], intake["otp_hash"], datetime.now(timezone.utc).isoformat()),
         )
         consent_id = consent_cur.fetchone()["consent_id"]
-        device_id = db.register_device(
-            user_id=intake["owner_user_id"], device_type=intake["device_type"],
-            brand=intake["brand"], model=intake["model"],
-            hardware_identifier=intake["hardware_identifier"],
-            purchase_price_bwp=float(intake["purchase_price_bwp"]),
-            master_backup_pin=security.hash_password(secrets.token_urlsafe(32)),
-            consent_id=consent_id, platform=intake["platform"],
+        fee = round(float(intake["purchase_price_bwp"]) * 0.25, 2)
+        device_cur = conn.execute(
+            """INSERT INTO devices (user_id,device_type,brand,model,hardware_identifier,
+                   purchase_price_bwp,success_fee_calculated,master_backup_pin,current_status)
+               VALUES (?,?,?,?,?,?,?,?,'secured') RETURNING device_id""",
+            (intake["owner_user_id"], intake["device_type"], intake["brand"], intake["model"],
+             intake["hardware_identifier"], intake["purchase_price_bwp"], fee,
+             security.hash_password(secrets.token_urlsafe(32))),
         )
-        enrollment = conn.execute(
-            "SELECT enrollment_id FROM device_enrollments WHERE device_id=? AND consent_id=?",
-            (device_id, consent_id),
-        ).fetchone()
+        device_id = device_cur.fetchone()["device_id"]
+        enrollment_cur = conn.execute(
+            """INSERT INTO device_enrollments
+               (device_id,consent_id,owner_user_id,tier,platform,enrollment_method,enrollment_status,protection_status)
+               VALUES (?,?,?,?,?,'partner_cafe',?,'NOT_VERIFIED') RETURNING enrollment_id""",
+            (device_id, consent_id, intake["owner_user_id"], intake["tier"], intake["platform"],
+             "PENDING_DEVICE_SETUP" if intake["tier"] == "standard" else "AWAITING_PLATFORM_PROVISIONING"),
+        )
+        enrollment = enrollment_cur.fetchone()
         partner_enrollment = conn.execute(
             """INSERT INTO partner_enrollments
                (agent_user_id,customer_user_id,device_id,enrollment_id,consent_id)
