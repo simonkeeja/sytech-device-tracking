@@ -545,6 +545,30 @@
               </div>
             </div>
 
+            <div class="rounded-xl border border-cyan-800 bg-cyan-950/30 p-4 space-y-3">
+              <h4 class="text-sm font-bold text-cyan-200">Owner consent and protection tier</h4>
+              <p class="text-xs text-slate-300">Standard mode keeps your current setup. Fully Managed requires supported provisioning and may require a backup and factory reset.</p>
+              <label class="block text-xs text-slate-300">Protection tier
+                <select id="regEnrollmentTier" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100">
+                  <option value="standard">Tier 1 — Standard Protection</option>
+                  <option value="fully_managed">Tier 2 — Maximum Managed Protection</option>
+                </select>
+              </label>
+              <label class="block text-xs text-slate-300">Device platform
+                <select id="regPlatform" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100">
+                  <option value="android">Android</option><option value="ios">iPhone / iOS</option><option value="windows">Windows</option><option value="macos">macOS</option>
+                </select>
+              </label>
+              <label class="block text-xs text-slate-300">Type your full registered name
+                <input id="regConsentName" type="text" autocomplete="name" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-100" />
+              </label>
+              <label class="flex items-start gap-2 text-xs text-slate-300">
+                <input id="regConsentCheck" type="checkbox" class="mt-0.5" />
+                <span>I am the registered owner and explicitly consent to SYTECH enrolling this device in the selected tier and processing the device data required for the described protection. I understand Tier 2 depends on supported platform enrollment and is not universally reset-proof.</span>
+              </label>
+              <p class="text-[11px] text-slate-400">Your consent version, account, date/time, IP address and browser details are recorded before device registration.</p>
+            </div>
+
             <div>
               
               <label for="regBackupPin">Choose a backup PIN (6-12 digits)</label><input type="password" id="regBackupPin" inputmode="numeric" minlength="6" maxlength="12" class="w-full bg-slate-900 border rounded p-2" autocomplete="new-password" />
