@@ -1432,199 +1432,62 @@ function formatDeviceStatus(
 }
 
 
-function renderDeviceRegistry(
-  devices = deviceCache
-) {
-  const grid =
-    document.getElementById(
-      "deviceRegistryGrid"
-    );
-
-  const empty =
-    document.getElementById(
-      "deviceRegistryEmpty"
-    );
-
-  const summary =
-    document.getElementById(
-      "deviceRegistrySummary"
-    );
-
-  if (
-    !grid ||
-    !empty ||
-    !summary
-  ) {
-    return;
-  }
+function renderDeviceRegistry(devices = deviceCache) {
+  const grid = document.getElementById("deviceRegistryGrid");
+  const empty = document.getElementById("deviceRegistryEmpty");
+  const summary = document.getElementById("deviceRegistrySummary");
+  if (!grid || !empty || !summary) return;
 
   grid.innerHTML = "";
+  const list = Array.isArray(devices) ? devices : [];
+  empty.classList.toggle("hidden", list.length > 0);
+  summary.textContent = `${list.length} registered device${list.length === 1 ? "" : "s"} visible to this account.`;
+  if (!list.length) return;
 
-  const list =
-    Array.isArray(devices)
-      ? devices
-      : [];
-
-  empty.classList.toggle(
-    "hidden",
-    list.length > 0
-  );
-
-  summary.textContent =
-    `${list.length} registered device${list.length === 1 ? "" : "s"} visible to this account.`;
+  const table = document.createElement("table");
+  table.className = "data-table device-data-table";
+  table.innerHTML = `
+    <thead><tr>
+      <th>Device</th><th>Owner</th><th>Hardware identifier</th>
+      <th>Status</th><th>Protection tier</th><th></th>
+    </tr></thead><tbody></tbody>`;
+  const body = table.querySelector("tbody");
 
   list.forEach(device => {
+    const row = document.createElement("tr");
+    row.className = "data-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
 
-    const card =
-      document.createElement(
-        "button"
-      );
+    const deviceName = [device.brand, device.model].filter(Boolean).join(" ") || `Device #${device.device_id}`;
+    const rawStatus = String(device.current_status || "registered").toLowerCase();
+    const protection = String(device.protection_status || (device.enrollment && device.enrollment.protection_status) || "").toUpperCase();
+    const enrollmentTier = String(device.enrollment_tier || device.tier || (device.enrollment && device.enrollment.tier) || "").toLowerCase();
+    const status = ["missing", "stolen", "recovered"].includes(rawStatus)
+      ? rawStatus
+      : (["ACTIVE", "PROTECTED", "VERIFIED"].includes(protection) || rawStatus === "protected" ? "protected" : rawStatus);
+    const tier = enrollmentTier === "fully_managed" ? "Maximum Managed" : enrollmentTier === "standard" ? "Standard" : "—";
 
-    card.type = "button";
+    row.innerHTML = `
+      <td><strong>${escapeHtml(deviceName)}</strong><small>Device #${escapeHtml(device.device_id)} · ${escapeHtml(device.device_type || "Device")}</small></td>
+      <td>${escapeHtml(device.full_name_omang || "Unknown owner")}</td>
+      <td class="mono-cell">${escapeHtml(device.hardware_identifier || "—")}</td>
+      <td><span class="table-badge status-${escapeHtml(status)}">${escapeHtml(status.replaceAll("_", " ").toUpperCase())}</span></td>
+      <td><span class="tier-badge">${escapeHtml(tier)}</span></td>
+      <td><button type="button" class="table-action">View details <i class="fa-solid fa-arrow-up-right-from-square"></i></button></td>`;
 
-    card.dataset.deviceId =
-      String(
-        device.device_id
-      );
-
-    const selected =
-      Number(
-        device.device_id
-      ) ===
-      Number(
-        currentDeviceId
-      );
-
-    card.className =
-      `device-registry-card text-left rounded-xl border p-4 transition ${
-        selected
-          ? "border-cyan-500 bg-cyan-950/20"
-          : "border-slate-800 bg-slate-950 hover:border-slate-600 hover:bg-slate-900"
-      }`;
-
-    const top =
-      document.createElement(
-        "div"
-      );
-
-    top.className =
-      "flex items-start justify-between gap-3";
-
-    const identity =
-      document.createElement(
-        "div"
-      );
-
-    identity.className =
-      "min-w-0";
-
-    const name =
-      document.createElement(
-        "p"
-      );
-
-    name.className =
-      "font-bold text-white truncate";
-
-    name.textContent =
-      [
-        device.brand,
-        device.model
-      ]
-        .filter(Boolean)
-        .join(" ") ||
-      `Device #${device.device_id}`;
-
-    const owner =
-      document.createElement(
-        "p"
-      );
-
-    owner.className =
-      "mt-1 text-xs text-slate-400 truncate";
-
-    owner.textContent =
-      `Owner: ${
-        device.full_name_omang ||
-        "Unknown owner"
-      }`;
-
-    identity.append(
-      name,
-      owner
-    );
-
-    const badge =
-      document.createElement(
-        "span"
-      );
-
-    badge.className =
-      "shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-bold uppercase text-slate-300";
-
-    badge.textContent =
-      formatDeviceStatus(
-        device.current_status
-      );
-
-    top.append(
-      identity,
-      badge
-    );
-
-    const meta =
-      document.createElement(
-        "div"
-      );
-
-    meta.className =
-      "mt-3 space-y-1 text-[11px] text-slate-400";
-
-    const identifier =
-      document.createElement(
-        "p"
-      );
-
-    identifier.className =
-      "font-mono break-all text-cyan-300";
-
-    identifier.textContent =
-      device.hardware_identifier ||
-      "No hardware identifier";
-
-    const type =
-      document.createElement(
-        "p"
-      );
-
-    type.textContent =
-      `Type: ${
-        device.device_type ||
-        "Unknown"
-      } • Device ID #${device.device_id}`;
-
-    meta.append(
-      identifier,
-      type
-    );
-
-    card.append(
-      top,
-      meta
-    );
-
-    card.addEventListener(
-      "click",
-      () =>
-        selectRegisteredDevice(
-          device.device_id
-        )
-    );
-
-    grid.appendChild(card);
+    row.addEventListener("click", () => selectRegisteredDevice(device.device_id));
+    row.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectRegisteredDevice(device.device_id);
+      }
+    });
+    body.appendChild(row);
   });
-}
 
+  grid.appendChild(table);
+}
 
 function filterDeviceRegistry(
   query
