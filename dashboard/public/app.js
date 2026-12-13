@@ -27,6 +27,7 @@ window.fetch = (input, init = {}) => {
 let currentDeviceId = null;
 let deviceCache = [];
 let usersCache = [];
+let recoveryCaseCache = [];
 let previewRequest = 0;
 let currentPreview = null;
 let currentDevice = null;
@@ -237,6 +238,25 @@ async function signOut() {
 
 
 function startAuthenticatedDashboard() {
+  const sidebarName = document.getElementById("sidebarUserName");
+  const sidebarRole = document.getElementById("sidebarUserRole");
+  if (sidebarName) sidebarName.textContent = sessionUser.full_name_omang || "Account";
+  if (sidebarRole) sidebarRole.textContent = sessionUser.role || "Workspace";
+
+  // Keep the existing device/recovery DOM and event handlers, but present them in the contextual drawer.
+  const drawer = document.getElementById("caseBody");
+  const workflow = drawer && drawer.querySelector(".drawer-workflow");
+  const detailHeader = document.getElementById("deviceDetailHeader");
+  const recoveryPanel = document.getElementById("recoveryWorkflow");
+  if (drawer && workflow && detailHeader && detailHeader.parentElement !== drawer) {
+    detailHeader.classList.add("lg:col-span-12");
+    workflow.insertAdjacentElement("afterend", detailHeader);
+  }
+  if (drawer && workflow && recoveryPanel && recoveryPanel.parentElement !== drawer) {
+    detailHeader.insertAdjacentElement("afterend", recoveryPanel);
+    recoveryPanel.classList.add("lg:col-span-12");
+  }
+
   document.getElementById(
     "backupPinAction"
   ).hidden = false;
@@ -271,6 +291,16 @@ function startAuthenticatedDashboard() {
       );
     });
 
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const initialNav = document.getElementById(
+    sessionUser.role === "customer" ? "tab-btn-paywall" : "tab-btn-operator"
+  );
+  if (initialNav) initialNav.classList.add("active-tab");
+  const initialViewId = sessionUser.role === "customer" ? "view-paywall" : "view-operator";
+  document.querySelectorAll(".tab-content").forEach(view => {
+    view.classList.toggle("hidden", view.id !== initialViewId);
+  });
+
   /*
    * Operators/admins get the live event feed.
    * Customers do not need a WebSocket.
@@ -282,7 +312,11 @@ function startAuthenticatedDashboard() {
     stopWebSocket();
   }
 
-  loadInitialData();
+  loadInitialData().then(() => {
+    if (sessionUser && sessionUser.role !== "customer") {
+      loadOperatorCase();
+    }
+  });
 }
 
 
@@ -958,9 +992,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId
-      );
+      refreshDevicePreviewPreservingDrawer();
 
       loadOperatorCase();
     }
@@ -984,9 +1016,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId
-      );
+      refreshDevicePreviewPreservingDrawer();
     }
 
     resetPhoneSimulator();
@@ -1004,9 +1034,7 @@ function handleIncomingWsEvent(
       ) ===
         Number(currentDeviceId)
     ) {
-      loadDevicePreview(
-        currentDeviceId
-      );
+      refreshDevicePreviewPreservingDrawer();
     }
   }
 }
@@ -1064,45 +1092,107 @@ function renderUsers(users) {
 
   grid.innerHTML = "";
   if (empty) empty.classList.toggle("hidden", users.length > 0);
+  if (!users.length) return;
+
+  const table = document.createElement("table");
+  table.className = "data-table";
+  table.innerHTML = `
+    <thead><tr>
+      <th>Customer / Agent</th><th>Primary contact</th><th>Alternative contact</th>
+      <th>Role</th><th>Devices</th><th>Registered</th><th></th>
+    </tr></thead><tbody></tbody>`;
+  const body = table.querySelector("tbody");
 
   users.forEach(user => {
-    const card = document.createElement("article");
-    card.className = "bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3";
-
-    const roleTone = user.role === "admin"
-      ? "bg-cyan-950 text-cyan-300 border-cyan-800"
-      : user.role === "operator"
-        ? "bg-amber-950 text-amber-300 border-amber-800"
-        : "bg-slate-800 text-slate-300 border-slate-700";
-
-    const created = user.created_at
-      ? new Date(user.created_at).toLocaleDateString()
-      : "Not available";
-
-    card.innerHTML = `
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h3 class="text-sm font-bold text-white break-words">${escapeHtml(user.full_name_omang)}</h3>
-          <p class="text-[11px] text-slate-500 font-mono mt-1">User #${escapeHtml(user.user_id)}</p>
-        </div>
-        <span class="shrink-0 rounded-full border px-2 py-1 text-[10px] uppercase font-bold ${roleTone}">${escapeHtml(user.role)}</span>
-      </div>
-      <div class="space-y-1 text-xs">
-        <p class="text-slate-300"><span class="text-slate-500">Primary contact:</span> ${escapeHtml(user.primary_contact || "—")}</p>
-        <p class="text-slate-300"><span class="text-slate-500">Alternative contact:</span> ${escapeHtml(user.alt_contact || "—")}</p>
-        <p class="text-slate-500">Registered: ${escapeHtml(created)}</p>
-      </div>
-      <div class="flex items-center justify-between border-t border-slate-800 pt-3">
-        <span class="text-xs text-cyan-300 font-semibold">${Number(user.device_count || 0)} device(s)</span>
-        <button type="button" class="view-user-devices rounded-lg border border-cyan-800 bg-cyan-950/50 px-3 py-2 text-xs text-cyan-200 hover:bg-cyan-900">View devices</button>
-      </div>
-    `;
-
-    card.querySelector(".view-user-devices").addEventListener("click", () => {
+    const row = document.createElement("tr");
+    row.className = "data-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    const created = user.created_at ? new Date(user.created_at).toLocaleDateString() : "—";
+    const role = String(user.role || "customer").toLowerCase();
+    row.innerHTML = `
+      <td><strong>${escapeHtml(user.full_name_omang || "Unnamed account")}</strong><small>Account #${escapeHtml(user.user_id)}</small></td>
+      <td>${escapeHtml(user.primary_contact || "—")}</td>
+      <td>${escapeHtml(user.alt_contact || "—")}</td>
+      <td><span class="table-badge role-${escapeHtml(role)}">${escapeHtml(role)}</span></td>
+      <td><strong>${Number(user.device_count || 0)}</strong></td>
+      <td>${escapeHtml(created)}</td>
+      <td><button type="button" class="table-action view-user-devices">View devices</button></td>`;
+    row.addEventListener("click", () => openUserDetail(user.user_id));
+    row.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openUserDetail(user.user_id);
+      }
+    });
+    row.querySelector(".view-user-devices").addEventListener("click", event => {
+      event.stopPropagation();
       showDevicesForUser(user.user_id);
     });
-    grid.appendChild(card);
+    body.appendChild(row);
   });
+
+  grid.appendChild(table);
+}
+
+function openUserDetail(userId) {
+  const user = usersCache.find(item => Number(item.user_id) === Number(userId));
+  if (!user) return;
+  const drawer = document.getElementById("userDetailDrawer");
+  const backdrop = document.getElementById("userDetailBackdrop");
+  const content = document.getElementById("userDetailContent");
+  if (!drawer || !backdrop || !content) return;
+
+  const devices = deviceCache.filter(device => Number(device.user_id) === Number(userId));
+  const created = user.created_at ? new Date(user.created_at).toLocaleString() : "Not available";
+  content.innerHTML = `
+    <div class="user-profile-card">
+      <div class="user-avatar"><i class="fa-solid fa-user"></i></div>
+      <div><h3>${escapeHtml(user.full_name_omang || "Unnamed account")}</h3><p>Account #${escapeHtml(user.user_id)}</p></div>
+    </div>
+    <div class="user-detail-list">
+      <div><span>Primary contact</span><strong>${escapeHtml(user.primary_contact || "—")}</strong></div>
+      <div><span>Alternative contact</span><strong>${escapeHtml(user.alt_contact || "—")}</strong></div>
+      <div><span>Account role</span><strong>${escapeHtml(user.role || "customer")}</strong></div>
+      <div><span>Registered</span><strong>${escapeHtml(created)}</strong></div>
+      <div><span>Registered devices</span><strong>${devices.length}</strong></div>
+    </div>
+    <div class="drawer-device-list">
+      <div class="flex items-center justify-between"><h4>Associated devices</h4><span>${devices.length} total</span></div>
+      ${devices.length ? devices.map(device => `
+        <button type="button" class="drawer-device-item" data-device-id="${escapeHtml(device.device_id)}">
+          <span><strong>${escapeHtml([device.brand, device.model].filter(Boolean).join(" ") || "Device")}</strong><small>${escapeHtml(device.hardware_identifier || "No hardware identifier")}</small></span>
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>`).join("") : '<p class="text-xs text-slate-500 py-3">No devices registered to this account.</p>'}
+    </div>
+    <button type="button" id="userDrawerViewDevices" class="drawer-primary-action">Open this customer's devices</button>`;
+
+  content.querySelectorAll(".drawer-device-item").forEach(button => {
+    button.addEventListener("click", () => {
+      const deviceId = Number(button.dataset.deviceId);
+      closeUserDetail();
+      switchTab("paywall");
+      selectRegisteredDevice(deviceId);
+    });
+  });
+  document.getElementById("userDrawerViewDevices").addEventListener("click", () => {
+    closeUserDetail();
+    showDevicesForUser(userId);
+  });
+
+  backdrop.classList.remove("hidden");
+  drawer.classList.add("is-open");
+  drawer.setAttribute("aria-hidden", "false");
+}
+
+function closeUserDetail() {
+  const drawer = document.getElementById("userDetailDrawer");
+  const backdrop = document.getElementById("userDetailBackdrop");
+  if (drawer) {
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) backdrop.classList.add("hidden");
 }
 
 function filterUsers(query) {
@@ -1150,10 +1240,180 @@ async function showDevicesForUser(userId) {
 
 
 /* ============================================================
+   RESPONSIVE NAVIGATION AND DASHBOARD SUMMARY
+============================================================ */
+
+function toggleSidebar(open) {
+  const sidebar = document.getElementById("appSidebar");
+  const scrim = document.getElementById("sidebarScrim");
+  if (!sidebar || !scrim) return;
+  sidebar.classList.toggle("is-open", Boolean(open));
+  scrim.classList.toggle("hidden", !open);
+  document.body.classList.toggle("sidebar-open", Boolean(open));
+}
+
+function closeDeviceDrawer() {
+  const drawer = document.getElementById("caseBody");
+  const backdrop = document.getElementById("detailDrawerBackdrop");
+  if (drawer) drawer.classList.add("hidden");
+  if (backdrop) backdrop.classList.add("hidden");
+}
+
+function refreshDevicePreviewPreservingDrawer() {
+  const drawer = document.getElementById("caseBody");
+  const wasOpen = Boolean(drawer && !drawer.classList.contains("hidden"));
+  if (currentDeviceId) return loadDevicePreview(currentDeviceId, wasOpen);
+}
+
+async function openRecoveryCases() {
+  switchTab("customer-recovery");
+  await loadCustomerRecoveryCases();
+}
+
+async function loadCustomerRecoveryCases() {
+  const tableHost = document.getElementById("customerRecoveryTable");
+  const empty = document.getElementById("customerRecoveryEmpty");
+  const summary = document.getElementById("customerRecoverySummary");
+  if (!tableHost || !sessionUser) return;
+
+  if (summary) summary.textContent = "Loading your active cases…";
+  if (empty) empty.classList.add("hidden");
+  try {
+    const response = await fetch(`${API_BASE}/api/recovery-cases`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || "Could not load recovery cases.");
+    }
+    const cases = await response.json();
+    recoveryCaseCache = Array.isArray(cases) ? cases : [];
+    const activeCases = recoveryCaseCache.filter(item =>
+      ["OPEN", "INVESTIGATING"].includes(String(item.case_status || "").toUpperCase())
+    );
+    if (summary) summary.textContent = `${activeCases.length} active recovery case${activeCases.length === 1 ? "" : "s"}`;
+    tableHost.innerHTML = "";
+    if (empty) empty.classList.toggle("hidden", activeCases.length > 0);
+    if (!activeCases.length) return;
+
+    const table = document.createElement("table");
+    table.className = "data-table recovery-data-table";
+    table.innerHTML = `
+      <thead><tr><th>Case</th><th>Device</th><th>Incident</th><th>Status</th><th>Reported</th><th>Last known location</th><th></th></tr></thead>
+      <tbody></tbody>`;
+    const body = table.querySelector("tbody");
+    activeCases.forEach(item => {
+      const row = document.createElement("tr");
+      row.className = "data-row";
+      const deviceName = [item.brand, item.model].filter(Boolean).join(" ") || `Device #${item.device_id}`;
+      row.innerHTML = `
+        <td><strong>#${escapeHtml(item.case_id)}</strong></td>
+        <td><strong>${escapeHtml(deviceName)}</strong><small>${escapeHtml(item.hardware_identifier || "")}</small></td>
+        <td><span class="table-badge status-${String(item.incident_type || "").toLowerCase()}">${escapeHtml(item.incident_type || "—")}</span></td>
+        <td><span class="table-badge">${escapeHtml(item.case_status || "—")}</span></td>
+        <td>${escapeHtml(item.opened_at ? new Date(item.opened_at).toLocaleDateString() : "—")}</td>
+        <td>${escapeHtml(item.last_seen_location || "Not provided")}</td>
+        <td><button type="button" class="table-action">View device</button></td>`;
+      row.querySelector("button").addEventListener("click", () => {
+        switchTab("paywall");
+        selectRegisteredDevice(item.device_id);
+      });
+      body.appendChild(row);
+    });
+    tableHost.appendChild(table);
+  } catch (error) {
+    if (summary) summary.textContent = "Recovery cases could not be loaded.";
+    tableHost.innerHTML = `<p class="rounded-lg border border-rose-900 bg-rose-950/30 p-4 text-xs text-rose-300">${escapeHtml(error.message || "Could not load recovery cases.")}</p>`;
+  }
+}
+
+function openRecoveryQueue() {
+  switchTab("paywall");
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const queueNav = document.getElementById("tab-btn-recovery-queue");
+  if (queueNav) queueNav.classList.add("active-tab");
+  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
+  if (firstDevice) {
+    selectRegisteredDevice(firstDevice).then(() => {
+      const queue = document.getElementById("staffRecoveryQueue");
+      if (queue) queue.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  } else {
+    notify("No registered devices are available for the recovery queue.", "info");
+  }
+}
+
+function openSubscriptionBilling() {
+  switchTab("paywall");
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const billingNav = document.getElementById("tab-btn-customer-billing");
+  if (billingNav) billingNav.classList.add("active-tab");
+  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
+  if (firstDevice) {
+    selectRegisteredDevice(firstDevice).then(() => {
+      const billing = document.getElementById("subscriptionBillingSection");
+      if (billing) billing.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  } else {
+    notify("Register a device to view its available subscription and billing options.", "info");
+  }
+}
+
+function updateDashboardKpis(devices = deviceCache) {
+  const list = Array.isArray(devices) ? devices : [];
+  const statusOf = d => String(d.current_status || "").toLowerCase();
+  const enrollmentOf = d => String(d.enrollment_status || (d.enrollment && d.enrollment.enrollment_status) || "").toUpperCase();
+  const protectionOf = d => String(d.protection_status || (d.enrollment && d.enrollment.protection_status) || "").toUpperCase();
+
+  const hasEnrollmentMetadata = list.some(d =>
+    Object.prototype.hasOwnProperty.call(d, "enrollment_status") ||
+    Object.prototype.hasOwnProperty.call(d, "protection_status") ||
+    Boolean(d.enrollment)
+  );
+  const protectedCount = list.filter(d =>
+    ["ACTIVE", "PROTECTED", "VERIFIED"].includes(protectionOf(d)) ||
+    statusOf(d) === "protected"
+  ).length;
+  const missingCount = list.filter(d =>
+    ["missing", "stolen"].includes(statusOf(d))
+  ).length;
+  const recoveredCount = list.filter(d => statusOf(d) === "recovered").length;
+  const pendingCount = list.filter(d =>
+    ["PENDING", "AWAITING_PLATFORM_PROVISIONING", "NOT_VERIFIED", "PENDING_VERIFICATION"].includes(enrollmentOf(d))
+  ).length;
+
+  const values = {
+    kpiProtected: hasEnrollmentMetadata ? protectedCount : "—",
+    kpiMissing: missingCount,
+    kpiRecovered: recoveredCount,
+    kpiPending: hasEnrollmentMetadata ? pendingCount : "—"
+  };
+  Object.entries(values).forEach(([id, value]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  });
+
+  fetch(`${API_BASE}/api/recovery-cases`)
+    .then(response => response.ok ? response.json() : Promise.reject(new Error("Recovery metrics unavailable")))
+    .then(cases => {
+      const rows = Array.isArray(cases) ? cases : [];
+      const active = rows.filter(item => ["OPEN", "INVESTIGATING"].includes(String(item.case_status || "").toUpperCase())).length;
+      const recovered = rows.filter(item => String(item.case_status || "").toUpperCase() === "RECOVERED").length;
+      const missingEl = document.getElementById("kpiMissing");
+      const recoveredEl = document.getElementById("kpiRecovered");
+      if (missingEl) missingEl.textContent = String(active);
+      if (recoveredEl) recoveredEl.textContent = String(recovered);
+    })
+    .catch(() => {});
+}
+
+
+/* ============================================================
    TAB SWITCHING
 ============================================================ */
 
 function switchTab(tabId) {
+  closeDeviceDrawer();
+  closeUserDetail();
+
   document
     .querySelectorAll(
       ".tab-content"
@@ -1179,10 +1439,14 @@ function switchTab(tabId) {
       `view-${tabId}`
     );
 
-  const targetBtn =
-    document.getElementById(
-      `tab-btn-${tabId}`
-    );
+  let navId = `tab-btn-${tabId}`;
+  if (tabId === "paywall") {
+    navId = sessionUser && sessionUser.role === "customer"
+      ? "tab-btn-paywall"
+      : "tab-btn-device-registry";
+  }
+  if (tabId === "customer-recovery") navId = "tab-btn-customer-recovery";
+  const targetBtn = document.getElementById(navId);
 
   if (targetView) {
     targetView.classList.remove(
@@ -1194,6 +1458,10 @@ function switchTab(tabId) {
     targetBtn.classList.add(
       "active-tab"
     );
+  }
+
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    toggleSidebar(false);
   }
 
   if (tabId === "users" && sessionUser && sessionUser.role === "admin") {
@@ -1242,199 +1510,62 @@ function formatDeviceStatus(
 }
 
 
-function renderDeviceRegistry(
-  devices = deviceCache
-) {
-  const grid =
-    document.getElementById(
-      "deviceRegistryGrid"
-    );
-
-  const empty =
-    document.getElementById(
-      "deviceRegistryEmpty"
-    );
-
-  const summary =
-    document.getElementById(
-      "deviceRegistrySummary"
-    );
-
-  if (
-    !grid ||
-    !empty ||
-    !summary
-  ) {
-    return;
-  }
+function renderDeviceRegistry(devices = deviceCache) {
+  const grid = document.getElementById("deviceRegistryGrid");
+  const empty = document.getElementById("deviceRegistryEmpty");
+  const summary = document.getElementById("deviceRegistrySummary");
+  if (!grid || !empty || !summary) return;
 
   grid.innerHTML = "";
+  const list = Array.isArray(devices) ? devices : [];
+  empty.classList.toggle("hidden", list.length > 0);
+  summary.textContent = `${list.length} registered device${list.length === 1 ? "" : "s"} visible to this account.`;
+  if (!list.length) return;
 
-  const list =
-    Array.isArray(devices)
-      ? devices
-      : [];
-
-  empty.classList.toggle(
-    "hidden",
-    list.length > 0
-  );
-
-  summary.textContent =
-    `${list.length} registered device${list.length === 1 ? "" : "s"} visible to this account.`;
+  const table = document.createElement("table");
+  table.className = "data-table device-data-table";
+  table.innerHTML = `
+    <thead><tr>
+      <th>Device</th><th>Owner</th><th>Hardware identifier</th>
+      <th>Status</th><th>Protection tier</th><th></th>
+    </tr></thead><tbody></tbody>`;
+  const body = table.querySelector("tbody");
 
   list.forEach(device => {
+    const row = document.createElement("tr");
+    row.className = "data-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
 
-    const card =
-      document.createElement(
-        "button"
-      );
+    const deviceName = [device.brand, device.model].filter(Boolean).join(" ") || `Device #${device.device_id}`;
+    const rawStatus = String(device.current_status || "registered").toLowerCase();
+    const protection = String(device.protection_status || (device.enrollment && device.enrollment.protection_status) || "").toUpperCase();
+    const enrollmentTier = String(device.enrollment_tier || device.tier || (device.enrollment && device.enrollment.tier) || "").toLowerCase();
+    const status = ["missing", "stolen", "recovered"].includes(rawStatus)
+      ? rawStatus
+      : (["ACTIVE", "PROTECTED", "VERIFIED"].includes(protection) || rawStatus === "protected" ? "protected" : rawStatus);
+    const tier = enrollmentTier === "fully_managed" ? "Maximum Managed" : enrollmentTier === "standard" ? "Standard" : "—";
 
-    card.type = "button";
+    row.innerHTML = `
+      <td><strong>${escapeHtml(deviceName)}</strong><small>Device #${escapeHtml(device.device_id)} · ${escapeHtml(device.device_type || "Device")}</small></td>
+      <td>${escapeHtml(device.full_name_omang || "Unknown owner")}</td>
+      <td class="mono-cell">${escapeHtml(device.hardware_identifier || "—")}</td>
+      <td><span class="table-badge status-${escapeHtml(status)}">${escapeHtml(status.replaceAll("_", " ").toUpperCase())}</span></td>
+      <td><span class="tier-badge">${escapeHtml(tier)}</span></td>
+      <td><button type="button" class="table-action">View details <i class="fa-solid fa-arrow-up-right-from-square"></i></button></td>`;
 
-    card.dataset.deviceId =
-      String(
-        device.device_id
-      );
-
-    const selected =
-      Number(
-        device.device_id
-      ) ===
-      Number(
-        currentDeviceId
-      );
-
-    card.className =
-      `device-registry-card text-left rounded-xl border p-4 transition ${
-        selected
-          ? "border-cyan-500 bg-cyan-950/20"
-          : "border-slate-800 bg-slate-950 hover:border-slate-600 hover:bg-slate-900"
-      }`;
-
-    const top =
-      document.createElement(
-        "div"
-      );
-
-    top.className =
-      "flex items-start justify-between gap-3";
-
-    const identity =
-      document.createElement(
-        "div"
-      );
-
-    identity.className =
-      "min-w-0";
-
-    const name =
-      document.createElement(
-        "p"
-      );
-
-    name.className =
-      "font-bold text-white truncate";
-
-    name.textContent =
-      [
-        device.brand,
-        device.model
-      ]
-        .filter(Boolean)
-        .join(" ") ||
-      `Device #${device.device_id}`;
-
-    const owner =
-      document.createElement(
-        "p"
-      );
-
-    owner.className =
-      "mt-1 text-xs text-slate-400 truncate";
-
-    owner.textContent =
-      `Owner: ${
-        device.full_name_omang ||
-        "Unknown owner"
-      }`;
-
-    identity.append(
-      name,
-      owner
-    );
-
-    const badge =
-      document.createElement(
-        "span"
-      );
-
-    badge.className =
-      "shrink-0 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] font-bold uppercase text-slate-300";
-
-    badge.textContent =
-      formatDeviceStatus(
-        device.current_status
-      );
-
-    top.append(
-      identity,
-      badge
-    );
-
-    const meta =
-      document.createElement(
-        "div"
-      );
-
-    meta.className =
-      "mt-3 space-y-1 text-[11px] text-slate-400";
-
-    const identifier =
-      document.createElement(
-        "p"
-      );
-
-    identifier.className =
-      "font-mono break-all text-cyan-300";
-
-    identifier.textContent =
-      device.hardware_identifier ||
-      "No hardware identifier";
-
-    const type =
-      document.createElement(
-        "p"
-      );
-
-    type.textContent =
-      `Type: ${
-        device.device_type ||
-        "Unknown"
-      } • Device ID #${device.device_id}`;
-
-    meta.append(
-      identifier,
-      type
-    );
-
-    card.append(
-      top,
-      meta
-    );
-
-    card.addEventListener(
-      "click",
-      () =>
-        selectRegisteredDevice(
-          device.device_id
-        )
-    );
-
-    grid.appendChild(card);
+    row.addEventListener("click", () => selectRegisteredDevice(device.device_id));
+    row.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectRegisteredDevice(device.device_id);
+      }
+    });
+    body.appendChild(row);
   });
-}
 
+  grid.appendChild(table);
+}
 
 function filterDeviceRegistry(
   query
@@ -1543,6 +1674,8 @@ async function loadInitialData() {
         ? devices
         : [];
 
+    updateDashboardKpis(deviceCache);
+
     renderDeviceRegistry(
       deviceCache
     );
@@ -1614,7 +1747,8 @@ async function loadInitialData() {
       );
 
       loadDevicePreview(
-        currentDeviceId
+        currentDeviceId,
+        false
       );
 
     } else {
@@ -1916,7 +2050,8 @@ async function updateRecoveryCaseStatus(caseId, status) {
 ============================================================ */
 
 async function loadDevicePreview(
-  deviceId
+  deviceId,
+  openDrawer = true
 ) {
   if (!deviceId) return;
 
@@ -1949,6 +2084,8 @@ async function loadDevicePreview(
   caseBody.classList.add(
     "hidden"
   );
+  const drawerBackdrop = document.getElementById("detailDrawerBackdrop");
+  if (drawerBackdrop) drawerBackdrop.classList.add("hidden");
 
   const selector =
     document.getElementById(
@@ -2528,9 +2665,10 @@ async function loadDevicePreview(
     }
 
 
-    caseBody.classList.remove(
-      "hidden"
-    );
+    if (openDrawer) {
+      caseBody.classList.remove("hidden");
+      if (drawerBackdrop) drawerBackdrop.classList.remove("hidden");
+    }
 
 
   /* ==========================================================

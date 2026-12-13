@@ -3,10 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SYTECH DEVICE TRACKING - Intelligence Operations & Blurred Paywall</title>
+  <title>SYTECH Device Tracking | Operations Workspace</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=saas-redesign-1" />
   <script>
     tailwind.config = {
       theme: {
@@ -35,89 +38,66 @@
   </script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500 selection:text-white">
-<div class="p-3 bg-amber-950 text-amber-200 text-center">Prototype: identity results and payments are simulated. Receipts are unverified. Demo reports are not evidence.</div>
 
-  <!-- TOP HEADER -->
-  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/20 cursor-pointer" id="headerLogo" title="Double-click / 5-tap for Master Exit">
-          <i class="fa-solid fa-shield-halved text-white text-lg"></i>
-        </div>
-        <div>
-          <div class="flex items-center space-x-2">
-            <span class="text-lg font-bold tracking-tight text-white">SYTECH <span class="text-cyan-400">TRACKING</span></span>
-            <span class="text-xs px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono">v4.0 DEMO</span>
-          </div>
-          <p class="text-xs text-slate-400">100% Non-Field Risk • Gaborone, Botswana Operations</p>
-        </div>
-      </div>
 
-      <!-- Live Connection & Market Status -->
-      <div class="flex items-center space-x-4">
-        <div class="hidden sm:flex items-center space-x-2 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 text-xs">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span class="text-slate-300">Hub: <b class="text-white">iTowers, CBD Gaborone</b></span>
-          <span class="text-slate-500">|</span>
-          <span class="text-slate-300">Carrier Gateways: <span class="text-amber-400 font-semibold">Orange • Mascom • BTC</span></span>
-        </div>
-        <button id="signOutBtn" onclick="signOut()" class="hidden px-3 py-2 rounded border border-slate-600 text-sm">Sign out</button>
-        <div class="flex items-center space-x-1 bg-cyan-950/60 border border-cyan-700/50 px-3 py-1.5 rounded-lg text-xs font-mono text-cyan-300" id="wsStatus">
-          <i class="fa-solid fa-wifi text-emerald-400"></i>
-          <span>SIGNED OUT</span>
-        </div>
-      </div>
+  <header class="workspace-header">
+    <div class="header-brand">
+      <div class="brand-mark" id="headerLogo" title="SYTECH Device Tracking"><i class="fa-solid fa-shield-halved"></i></div>
+      <div><div class="brand-name">SYTECH <span>TRACKING</span></div><p class="brand-caption">Device protection workspace</p></div>
+    </div>
+    <div class="header-actions">
+      <div id="wsStatus" class="connection-status"><span class="status-dot"></span><span>SIGNED OUT</span></div>
+      <button id="signOutBtn" onclick="signOut()" class="signout-btn hidden"><i class="fa-solid fa-arrow-right-from-bracket"></i><span>Sign out</span></button>
     </div>
   </header>
 
   <div id="authenticatedWorkspace" class="hidden">
-  <!-- NAVIGATION TABS -->
-  <div class="bg-slate-900 border-b border-slate-800">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex space-x-2 overflow-x-auto py-2">
-      <button data-roles="customer,operator,admin" onclick="switchTab('paywall')" id="tab-btn-paywall" class="tab-btn active-tab flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-folder-open text-amber-400"></i>
-        <span>Case Resolution</span>
-      </button>
-      <button data-roles="operator,admin" onclick="switchTab('operator')" id="tab-btn-operator" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-satellite-dish text-cyan-400"></i>
-        <span>Operator Command Center</span>
-      </button>
-      <button data-roles="operator,admin" onclick="switchTab('technician')" id="tab-btn-technician" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-triangle-exclamation text-rose-400"></i>
-        <span>Technician Hub Detector</span>
-      </button>
-      <button data-roles="customer,operator,admin" onclick="switchTab('ocr')" id="tab-btn-ocr" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-receipt text-purple-400"></i>
-        <span>Register Device</span>
-      </button>
-      <button data-roles="admin" onclick="switchTab('simulator')" id="tab-btn-simulator" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-mobile-screen-button text-emerald-400"></i>
-        <span>Hardware Honeypot Simulator</span>
-      </button>
-      <button data-roles="admin" onclick="switchTab('users')" id="tab-btn-users" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
-        <i class="fa-solid fa-users text-cyan-400"></i>
-        <span>Users</span>
-      </button>
-    </div>
-  </div>
+  <div class="app-shell">
+    <aside id="appSidebar" class="app-sidebar">
+      <div class="sidebar-mobile-head"><span>Workspace</span><button type="button" onclick="toggleSidebar(false)" aria-label="Close navigation"><i class="fa-solid fa-xmark"></i></button></div>
+      <div class="sidebar-section-label">WORKSPACE</div>
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <button data-roles="customer" onclick="switchTab('paywall')" id="tab-btn-paywall" class="tab-btn active-tab"><i class="fa-solid fa-mobile-screen-button"></i><span>My Devices</span></button>
+        <button data-roles="customer" onclick="openRecoveryCases()" id="tab-btn-customer-recovery" class="tab-btn"><i class="fa-solid fa-shield-heart"></i><span>Active Recovery Cases</span></button>
+        <button data-roles="customer" onclick="openSubscriptionBilling()" id="tab-btn-customer-billing" class="tab-btn"><i class="fa-solid fa-credit-card"></i><span>Subscription &amp; Billing</span></button>
 
-  <!-- MAIN CONTAINER -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <button data-roles="admin,operator" onclick="switchTab('operator')" id="tab-btn-operator" class="tab-btn"><i class="fa-solid fa-chart-line"></i><span>Command Overview</span></button>
+        <button data-roles="admin,operator" onclick="openRecoveryQueue()" id="tab-btn-recovery-queue" class="tab-btn"><i class="fa-solid fa-life-ring"></i><span>Recovery Queue</span></button>
+        <button data-roles="admin,operator" onclick="switchTab('paywall')" id="tab-btn-device-registry" class="tab-btn"><i class="fa-solid fa-table-list"></i><span>Devices Registry</span></button>
+        <button data-roles="admin" onclick="switchTab('users')" id="tab-btn-users" class="tab-btn"><i class="fa-solid fa-users"></i><span>Customers &amp; Agents</span></button>
+      </nav>
 
-    <!-- Case workflow: this keeps the operator oriented before a sensitive action. -->
-    <section class="mb-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-lg" aria-label="Case workflow">
-      <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <p class="text-[11px] font-mono uppercase tracking-wider text-cyan-400">Active case workflow</p>
-          <p id="workflowSummary" class="mt-1 text-sm font-semibold text-white">Loading selected device…</p>
-        </div>
-        <ol class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" id="workflowSteps">
-          <li data-step="registered" class="workflow-step">1. Registered</li>
-          <li data-step="telemetry" class="workflow-step">2. Telemetry</li>
-          <li data-step="review" class="workflow-step">3. Review</li>
-          <li data-step="complete" class="workflow-step">4. Complete</li>
-        </ol>
+      <div data-roles="admin,operator" class="developer-tools">
+        <details>
+          <summary><i class="fa-solid fa-code"></i><span>Developer / QA Tools</span><i class="fa-solid fa-chevron-down details-chevron"></i></summary>
+          <div class="developer-links">
+            <button data-roles="admin,operator" onclick="switchTab('technician')" id="tab-btn-technician" class="tab-btn"><i class="fa-solid fa-tower-broadcast"></i><span>Technician Hub Detector</span></button>
+            <button data-roles="admin" onclick="switchTab('simulator')" id="tab-btn-simulator" class="tab-btn"><i class="fa-solid fa-flask"></i><span>Hardware Honeypot Simulator</span></button>
+            <button data-roles="admin" onclick="openMasterPinModal()" class="tab-btn"><i class="fa-solid fa-rotate-left"></i><span>Demo Reset</span></button>
+          </div>
+        </details>
       </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user-mark"><i class="fa-solid fa-user"></i></div>
+        <div class="sidebar-user-copy"><strong id="sidebarUserName">Account</strong><span id="sidebarUserRole">Workspace</span></div>
+        <button onclick="signOut()" aria-label="Sign out" class="sidebar-signout"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+      </div>
+    </aside>
+    <button id="sidebarScrim" class="sidebar-scrim hidden" onclick="toggleSidebar(false)" aria-label="Close navigation"></button>
+    <div class="workspace-main">
+      <div class="mobile-toolbar">
+        <button type="button" onclick="toggleSidebar(true)" aria-label="Open navigation"><i class="fa-solid fa-bars"></i></button>
+        <span>SYTECH Workspace</span>
+        <button type="button" onclick="signOut()" aria-label="Sign out"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
+      </div>
+  <!-- MAIN CONTAINER -->
+  <main class="workspace-content">
+    <section class="kpi-grid" aria-label="Dashboard summary">
+      <article class="kpi-card"><div class="kpi-icon cyan"><i class="fa-solid fa-shield-halved"></i></div><div><p>Protected Devices</p><strong id="kpiProtected">—</strong><span>Verified protection</span></div></article>
+      <article class="kpi-card"><div class="kpi-icon rose"><i class="fa-solid fa-triangle-exclamation"></i></div><div><p>Missing / Stolen Cases</p><strong id="kpiMissing">—</strong><span>Open recovery reports</span></div></article>
+      <article class="kpi-card"><div class="kpi-icon green"><i class="fa-solid fa-circle-check"></i></div><div><p>Recovered</p><strong id="kpiRecovered">—</strong><span>Recovered devices</span></div></article>
+      <article class="kpi-card"><div class="kpi-icon amber"><i class="fa-solid fa-hourglass-half"></i></div><div><p>Pending Enrollments</p><strong id="kpiPending">—</strong><span>Awaiting setup / verification</span></div></article>
     </section>
 
     <!-- ========================================================================= -->
@@ -130,7 +110,7 @@
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-4">
           <div>
             <p class="text-[11px] font-mono uppercase tracking-wider text-cyan-400">Device registry</p>
-            <h2 class="text-lg font-bold text-white">All Registered Devices</h2>
+            <div class="flex items-center gap-3"><h2 class="text-lg font-bold text-white">All Registered Devices</h2><button data-roles="customer,admin,operator" onclick="switchTab('ocr')" class="register-device-cta"><i class="fa-solid fa-plus"></i> Register device</button></div>
             <p id="deviceRegistrySummary" class="text-xs text-slate-400 mt-1">Loading registered devices…</p>
           </div>
           <div class="flex items-center gap-2">
@@ -145,7 +125,7 @@
       </div>
 
       <!-- Device Selector & Banner -->
-      <div class="bg-gradient-to-r from-slate-900 to-slate-800 border border-slate-700/80 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div id="deviceDetailHeader" class="bg-gradient-to-r from-slate-900 to-slate-800 border border-slate-700/80 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div class="flex items-center space-x-3 mb-1">
             <span id="caseStatusBadge" class="px-2.5 py-1 text-xs font-bold rounded-md uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1.5">
@@ -182,7 +162,21 @@
         <p class="text-[11px] text-slate-500">Reporting a device does not itself locate, lock or disable it. Remote commands require a supported, consented device enrollment.</p>
       </section>
       <!-- MAIN PAYWALL BODY -->
+      <div id="detailDrawerBackdrop" class="detail-drawer-backdrop hidden" onclick="closeDeviceDrawer()"></div>
       <div id="caseBody" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="detail-drawer-heading lg:col-span-12">
+          <div><p class="eyebrow">DEVICE / RECOVERY DETAIL</p><h2 class="text-lg font-semibold text-white">Device overview</h2></div>
+          <button type="button" onclick="closeDeviceDrawer()" aria-label="Close device details"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <section class="drawer-workflow lg:col-span-12" aria-label="Device workflow">
+          <div><p class="eyebrow">WORKFLOW</p><p id="workflowSummary" class="mt-1 text-sm font-semibold text-white">Loading selected device…</p></div>
+          <ol class="workflow-track" id="workflowSteps">
+            <li data-step="registered" class="workflow-step">1. Registered</li>
+            <li data-step="telemetry" class="workflow-step">2. Telemetry</li>
+            <li data-step="review" class="workflow-step">3. Review</li>
+            <li data-step="complete" class="workflow-step">4. Complete</li>
+          </ol>
+        </section>
 
         <!-- LEFT COLUMN: SUSPECT INTEL & BLURRED PREVIEW -->
         <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-6">
@@ -284,7 +278,7 @@
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl space-y-5">
             <div>
               
-              <h2 class="text-lg font-bold text-white">Select Resolution Tier</h2>
+              <h2 id="subscriptionBillingSection" class="text-lg font-bold text-white">Select Resolution Tier</h2>
               <p class="text-xs text-slate-400 mt-1">
                 Demo-only settlement flow. Review captured telemetry before choosing a resolution option.
               </p>
@@ -403,6 +397,17 @@
     <!-- ========================================================================= -->
     <!-- TAB 2: OPERATOR COMMAND CENTER -->
     <!-- ========================================================================= -->
+    <section id="view-customer-recovery" class="tab-content hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-5">
+          <div><p class="eyebrow">CUSTOMER SUPPORT</p><h2 class="text-xl font-bold text-white mt-1">Active Recovery Cases</h2><p id="customerRecoverySummary" class="text-xs text-slate-400 mt-1">Loading your active cases…</p></div>
+          <button type="button" onclick="loadCustomerRecoveryCases()" class="table-action"><i class="fa-solid fa-arrows-rotate"></i> Refresh</button>
+        </div>
+        <div id="customerRecoveryEmpty" class="hidden rounded-xl border border-slate-800 bg-slate-950 p-6 text-center text-sm text-slate-400">You have no active recovery cases.</div>
+        <div id="customerRecoveryTable" class="overflow-x-auto"></div>
+      </div>
+    </section>
+
     <section id="view-users" class="tab-content hidden space-y-6">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-5">
@@ -773,7 +778,18 @@
     </section>
 
   </main>
+    </div>
   </div>
+  </div>
+
+  <div id="userDetailBackdrop" class="detail-drawer-backdrop hidden" onclick="closeUserDetail()"></div>
+  <aside id="userDetailDrawer" class="user-detail-drawer" aria-label="Customer account details" aria-hidden="true">
+    <div class="detail-drawer-heading">
+      <div><p class="eyebrow">ACCOUNT DETAILS</p><h2 class="text-lg font-semibold text-white">Customer profile</h2></div>
+      <button type="button" onclick="closeUserDetail()" aria-label="Close customer details"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div id="userDetailContent" class="mt-5 space-y-4"></div>
+  </aside>
 
   <button onclick="openMasterPinModal()" class="fixed bottom-5 left-5 rounded-lg bg-slate-800 p-3 text-sm text-white" id="backupPinAction" hidden>Backup PIN / demo reset</button>
 
@@ -843,7 +859,7 @@
       </div>
     </form>
   </dialog>
-  <script src="app.js?v=device-registry-1"></script>
+  <script src="app.js?v=saas-redesign-1"></script>
 </body>
 </html>
 
