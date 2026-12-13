@@ -627,8 +627,7 @@ def set_user_role(
         raise HTTPException(
             status_code=422,
             detail=(
-                "Role must be customer, "
-                "operator, or admin"
+                "Role must be customer, partner_agent, operator, or admin"
             ),
         )
 
