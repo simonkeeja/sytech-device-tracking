@@ -79,6 +79,7 @@ def create_partner_profile(payload: PartnerProfileRequest, user=Depends(security
 @router.post("/api/partner/intakes", status_code=201)
 def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=Depends(security.current_user)):
     _require_partner(user)
+    security.limit_attempts(("partner-intake", user["user_id"]), limit=10, window=3600)
     conn = db.get_db_connection()
     try:
         profile = conn.execute(
@@ -133,7 +134,7 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
     finally:
         conn.close()
     result = {"intake_id": intake_id, "status": "PENDING_OWNER_VERIFICATION", "otp_expires_at": expires.isoformat(), "delivery_provider": delivery.provider}
-    if delivery.provider == "mock" and os.getenv("APP_ENV", "development").lower() != "production":
+    if delivery.provider == "mock" and os.getenv("APP_ENV", "production").lower() != "production":
         result["development_otp"] = otp
     return result
 
@@ -141,6 +142,7 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
 @router.post("/api/partner/intakes/{intake_id}/verify-owner", status_code=201)
 def verify_partner_owner(intake_id: int, payload: VerifyOwnerOtpRequest, user=Depends(security.current_user)):
     _require_partner(user)
+    security.limit_attempts(("partner-otp-verify", user["user_id"], intake_id), limit=OTP_MAX_ATTEMPTS, window=OTP_TTL_MINUTES * 60)
     conn = db.get_db_connection()
     try:
         conn.execute("BEGIN")
