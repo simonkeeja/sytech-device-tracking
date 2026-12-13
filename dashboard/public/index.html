@@ -94,6 +94,10 @@
         <i class="fa-solid fa-mobile-screen-button text-emerald-400"></i>
         <span>Hardware Honeypot Simulator</span>
       </button>
+      <button data-roles="admin" onclick="switchTab('users')" id="tab-btn-users" class="tab-btn flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-medium transition-all">
+        <i class="fa-solid fa-users text-cyan-400"></i>
+        <span>Users</span>
+      </button>
     </div>
   </div>
 
@@ -399,6 +403,27 @@
     <!-- ========================================================================= -->
     <!-- TAB 2: OPERATOR COMMAND CENTER -->
     <!-- ========================================================================= -->
+    <section id="view-users" class="tab-content hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-5">
+          <div>
+            <p class="text-[11px] font-mono uppercase tracking-wider text-cyan-400">Account administration</p>
+            <h2 class="text-xl font-bold text-white">Registered Users</h2>
+            <p id="usersDirectorySummary" class="text-xs text-slate-400 mt-1">Loading registered users…</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="usersDirectorySearch" type="search" oninput="filterUsers(this.value)" placeholder="Search name, contact or role" class="w-full md:w-72 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:ring-2 focus:ring-cyan-500" />
+            <button onclick="loadUsers()" class="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs whitespace-nowrap">
+              <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+            </button>
+          </div>
+        </div>
+        <div id="usersDirectoryError" class="hidden rounded-xl border border-rose-900 bg-rose-950/40 p-4 text-sm text-rose-300" role="alert"></div>
+        <div id="usersDirectoryEmpty" class="hidden rounded-xl border border-slate-800 bg-slate-950 p-6 text-center text-sm text-slate-400">No registered users found.</div>
+        <div id="usersDirectoryGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+      </div>
+    </section>
+
     <section id="view-operator" class="tab-content hidden space-y-6">
       <div class="flex items-center justify-between">
         <div>
