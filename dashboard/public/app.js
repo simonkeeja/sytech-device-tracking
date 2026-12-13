@@ -290,6 +290,12 @@ function startAuthenticatedDashboard() {
       );
     });
 
+  document.querySelectorAll(".tab-btn").forEach(button => button.classList.remove("active-tab"));
+  const initialNav = document.getElementById(
+    sessionUser.role === "customer" ? "tab-btn-paywall" : "tab-btn-operator"
+  );
+  if (initialNav) initialNav.classList.add("active-tab");
+
   /*
    * Operators/admins get the live event feed.
    * Customers do not need a WebSocket.
