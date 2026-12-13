@@ -27,6 +27,7 @@ window.fetch = (input, init = {}) => {
 let currentDeviceId = null;
 let deviceCache = [];
 let usersCache = [];
+let recoveryCaseCache = [];
 let previewRequest = 0;
 let currentPreview = null;
 let currentDevice = null;
@@ -1257,16 +1258,63 @@ function closeDeviceDrawer() {
   if (backdrop) backdrop.classList.add("hidden");
 }
 
-function openRecoveryCases() {
-  switchTab("paywall");
-  const firstDevice = currentDeviceId || (deviceCache[0] && deviceCache[0].device_id);
-  if (firstDevice) {
-    selectRegisteredDevice(firstDevice).then(() => {
-      const panel = document.getElementById("recoveryWorkflow");
-      if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+async function openRecoveryCases() {
+  switchTab("customer-recovery");
+  await loadCustomerRecoveryCases();
+}
+
+async function loadCustomerRecoveryCases() {
+  const tableHost = document.getElementById("customerRecoveryTable");
+  const empty = document.getElementById("customerRecoveryEmpty");
+  const summary = document.getElementById("customerRecoverySummary");
+  if (!tableHost || !sessionUser) return;
+
+  if (summary) summary.textContent = "Loading your active cases…";
+  if (empty) empty.classList.add("hidden");
+  try {
+    const response = await fetch(`${API_BASE}/api/recovery-cases`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || "Could not load recovery cases.");
+    }
+    const cases = await response.json();
+    recoveryCaseCache = Array.isArray(cases) ? cases : [];
+    const activeCases = recoveryCaseCache.filter(item =>
+      ["OPEN", "INVESTIGATING"].includes(String(item.case_status || "").toUpperCase())
+    );
+    if (summary) summary.textContent = `${activeCases.length} active recovery case${activeCases.length === 1 ? "" : "s"}`;
+    tableHost.innerHTML = "";
+    if (empty) empty.classList.toggle("hidden", activeCases.length > 0);
+    if (!activeCases.length) return;
+
+    const table = document.createElement("table");
+    table.className = "data-table recovery-data-table";
+    table.innerHTML = `
+      <thead><tr><th>Case</th><th>Device</th><th>Incident</th><th>Status</th><th>Reported</th><th>Last known location</th><th></th></tr></thead>
+      <tbody></tbody>`;
+    const body = table.querySelector("tbody");
+    activeCases.forEach(item => {
+      const row = document.createElement("tr");
+      row.className = "data-row";
+      const deviceName = [item.brand, item.model].filter(Boolean).join(" ") || `Device #${item.device_id}`;
+      row.innerHTML = `
+        <td><strong>#${escapeHtml(item.case_id)}</strong></td>
+        <td><strong>${escapeHtml(deviceName)}</strong><small>${escapeHtml(item.hardware_identifier || "")}</small></td>
+        <td><span class="table-badge status-${String(item.incident_type || "").toLowerCase()}">${escapeHtml(item.incident_type || "—")}</span></td>
+        <td><span class="table-badge">${escapeHtml(item.case_status || "—")}</span></td>
+        <td>${escapeHtml(item.opened_at ? new Date(item.opened_at).toLocaleDateString() : "—")}</td>
+        <td>${escapeHtml(item.last_seen_location || "Not provided")}</td>
+        <td><button type="button" class="table-action">View device</button></td>`;
+      row.querySelector("button").addEventListener("click", () => {
+        switchTab("paywall");
+        selectRegisteredDevice(item.device_id);
+      });
+      body.appendChild(row);
     });
-  } else {
-    notify("Register a device before opening a recovery case.", "info");
+    tableHost.appendChild(table);
+  } catch (error) {
+    if (summary) summary.textContent = "Recovery cases could not be loaded.";
+    tableHost.innerHTML = `<p class="rounded-lg border border-rose-900 bg-rose-950/30 p-4 text-xs text-rose-300">${escapeHtml(error.message || "Could not load recovery cases.")}</p>`;
   }
 }
 
@@ -1329,6 +1377,19 @@ function updateDashboardKpis(devices = deviceCache) {
     const el = document.getElementById(id);
     if (el) el.textContent = String(value);
   });
+
+  fetch(`${API_BASE}/api/recovery-cases`)
+    .then(response => response.ok ? response.json() : Promise.reject(new Error("Recovery metrics unavailable")))
+    .then(cases => {
+      const rows = Array.isArray(cases) ? cases : [];
+      const active = rows.filter(item => ["OPEN", "INVESTIGATING"].includes(String(item.case_status || "").toUpperCase())).length;
+      const recovered = rows.filter(item => String(item.case_status || "").toUpperCase() === "RECOVERED").length;
+      const missingEl = document.getElementById("kpiMissing");
+      const recoveredEl = document.getElementById("kpiRecovered");
+      if (missingEl) missingEl.textContent = String(active);
+      if (recoveredEl) recoveredEl.textContent = String(recovered);
+    })
+    .catch(() => {});
 }
 
 
@@ -1368,6 +1429,7 @@ function switchTab(tabId) {
       ? "tab-btn-paywall"
       : "tab-btn-device-registry";
   }
+  if (tabId === "customer-recovery") navId = "tab-btn-customer-recovery";
   const targetBtn = document.getElementById(navId);
 
   if (targetView) {
