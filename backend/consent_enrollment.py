@@ -99,6 +99,8 @@ def attach_consent_to_device(
     user: Dict[str, Any] = Depends(security.current_user),
 ):
     """Create a pending platform enrollment tied to a recorded owner consent."""
+    if user.get("role") not in {"customer", "operator", "admin"}:
+        raise HTTPException(status_code=403, detail="Partner agents cannot attach consent or register devices through the owner API.")
     conn = db.get_db_connection()
     try:
         cur = conn.cursor()
@@ -177,8 +179,20 @@ def get_device_enrollment(
         device = _dict(cur.fetchone())
         if not device:
             raise HTTPException(status_code=404, detail="Device not found.")
-        if user.get("role") == "customer" and device["user_id"] != user["user_id"]:
+        role = user.get("role")
+        if role == "partner_agent":
+            raise HTTPException(status_code=403, detail="Partner agents cannot access customer enrollment records.")
+        if role == "customer" and device["user_id"] != user["user_id"]:
             raise HTTPException(status_code=403, detail="You may only view your own device enrollment.")
+        if role == "operator":
+            active_case = conn.execute(
+                "SELECT 1 FROM recovery_cases WHERE device_id=? AND case_status IN ('OPEN','INVESTIGATING') LIMIT 1",
+                (device_id,),
+            ).fetchone()
+            if not active_case:
+                raise HTTPException(status_code=403, detail="Operators may view enrollment only through an active recovery case.")
+        elif role not in {"customer", "admin"}:
+            raise HTTPException(status_code=403, detail="This action is not permitted for your role.")
         cur.execute(
             """
             SELECT enrollment_id, device_id, tier, platform, enrollment_method,

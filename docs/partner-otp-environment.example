@@ -1,0 +1,13 @@
+# Local development only. Never use the mock provider in production.
+APP_ENV=development
+OTP_PROVIDER=mock
+PARTNER_OTP_SECRET=replace-with-a-long-random-secret
+PARTNER_OTP_TTL_MINUTES=5
+PARTNER_OTP_MAX_ATTEMPTS=5
+
+# Production gateway configuration:
+# APP_ENV=production
+# OTP_PROVIDER=http
+# OTP_GATEWAY_URL=https://your-sms-or-whatsapp-gateway.example/api/messages
+# OTP_GATEWAY_TOKEN=store-in-render-secret-environment
+# OTP_GATEWAY_CHANNEL=sms

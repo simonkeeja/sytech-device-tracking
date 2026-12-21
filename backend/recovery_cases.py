@@ -53,6 +53,8 @@ def _get_case(cur, case_id: int):
 
 
 def _require_case_access(case: Dict[str, Any], user: Dict[str, Any]):
+    if user.get("role") == "partner_agent":
+        raise HTTPException(status_code=403, detail="Partner agents do not have access to recovery cases.")
     if not _staff(user) and case["owner_user_id"] != user["user_id"]:
         raise HTTPException(status_code=403, detail="You may only access recovery cases for your own devices.")
 
@@ -63,6 +65,8 @@ def open_recovery_case(
     payload: OpenRecoveryCaseRequest,
     user: Dict[str, Any] = Depends(security.current_user),
 ):
+    if user.get("role") not in {"customer", "operator", "admin"}:
+        raise HTTPException(status_code=403, detail="Partner agents cannot open recovery cases.")
     device = db.get_device(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found.")
@@ -141,6 +145,8 @@ def list_recovery_cases(
     status: Optional[Literal["OPEN", "INVESTIGATING", "RECOVERED", "CLOSED"]] = None,
     user: Dict[str, Any] = Depends(security.current_user),
 ):
+    if user.get("role") == "partner_agent":
+        raise HTTPException(status_code=403, detail="Partner agents do not have access to recovery queues.")
     conn = db.get_db_connection()
     try:
         cur = conn.cursor()
@@ -174,10 +180,25 @@ def list_device_recovery_cases(
     device_id: int,
     user: Dict[str, Any] = Depends(security.current_user),
 ):
+    if user.get("role") == "partner_agent":
+        raise HTTPException(status_code=403, detail="Partner agents cannot access recovery cases.")
+    if user.get("role") not in {"customer", "operator", "admin"}:
+        raise HTTPException(status_code=403, detail="This action is not permitted for your role.")
     device = db.get_device(device_id)
     if not device:
         raise HTTPException(status_code=404, detail="Device not found.")
-    if not _staff(user) and device["user_id"] != user["user_id"]:
+    if user.get("role") == "operator":
+        conn = db.get_db_connection()
+        try:
+            active_case = conn.execute(
+                "SELECT 1 FROM recovery_cases WHERE device_id=? AND case_status IN ('OPEN','INVESTIGATING') LIMIT 1",
+                (device_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not active_case:
+            raise HTTPException(status_code=403, detail="Operators may view cases only for active recovery devices.")
+    elif user.get("role") == "customer" and device["user_id"] != user["user_id"]:
         raise HTTPException(status_code=403, detail="You may only view your own device cases.")
     conn = db.get_db_connection()
     try:

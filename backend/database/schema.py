@@ -95,7 +95,7 @@ def _init_postgres():
             primary_contact TEXT NOT NULL,
             alt_contact TEXT NOT NULL,
             password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','operator','admin')),
+            role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','partner_agent','operator','admin')),
             created_at TIMESTAMPTZ DEFAULT NOW()
         );
         CREATE UNIQUE INDEX IF NOT EXISTS users_contact_unique ON users (lower(trim(primary_contact)));
@@ -196,7 +196,7 @@ def _init_sqlite():
     conn = get_db_connection()
     conn.execute("PRAGMA journal_mode=WAL;")
     cursor = conn.cursor()
-    cursor.execute("""CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, full_name_omang TEXT NOT NULL, primary_contact TEXT NOT NULL, alt_contact TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','operator','admin')), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY AUTOINCREMENT, full_name_omang TEXT NOT NULL, primary_contact TEXT NOT NULL, alt_contact TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','partner_agent','operator','admin')), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
     user_columns = {row[1] for row in cursor.execute("PRAGMA table_info(users)").fetchall()}
     if "role" not in user_columns:
         cursor.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'customer'")
@@ -207,12 +207,29 @@ def _init_sqlite():
     cursor.execute("""CREATE TABLE IF NOT EXISTS false_alarm_logs (log_id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER REFERENCES devices(device_id) ON DELETE CASCADE, cleared_via_method TEXT NOT NULL, attempts_before_clear INTEGER NOT NULL, logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS financial_invoices (invoice_id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER REFERENCES devices(device_id) ON DELETE CASCADE, selected_service TEXT NOT NULL, base_amount REAL NOT NULL, deferred_reg_amount REAL DEFAULT 0.00, total_due REAL NOT NULL, is_settled BOOLEAN DEFAULT 0, payment_method TEXT NULL, gateway_reference TEXT UNIQUE NULL, settled_at TIMESTAMP NULL)""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS enrollment_consents (consent_id INTEGER PRIMARY KEY AUTOINCREMENT, owner_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, tier TEXT NOT NULL CHECK(tier IN ('standard','fully_managed')), channel TEXT NOT NULL CHECK(channel IN ('online_checkout','partner_cafe','gaborone_office')), consent_version TEXT NOT NULL, typed_full_name TEXT NOT NULL, consent_given INTEGER NOT NULL CHECK(consent_given=1), agent_reference TEXT, source_ip TEXT, user_agent TEXT, accepted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    consent_cols = {row[1] for row in cursor.execute("PRAGMA table_info(enrollment_consents)").fetchall()}
+    for col, definition in {
+        "otp_verified_at": "TEXT",
+        "otp_delivery_reference": "TEXT",
+        "otp_attempt_count": "INTEGER NOT NULL DEFAULT 0",
+        "otp_expires_at": "TEXT",
+        "otp_hash": "TEXT",
+    }.items():
+        if col not in consent_cols:
+            cursor.execute(f"ALTER TABLE enrollment_consents ADD COLUMN {col} {definition}")
     cursor.execute("""CREATE TABLE IF NOT EXISTS device_enrollments (enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT, consent_id INTEGER NOT NULL REFERENCES enrollment_consents(consent_id) ON DELETE RESTRICT, owner_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, tier TEXT NOT NULL CHECK(tier IN ('standard','fully_managed')), platform TEXT NOT NULL CHECK(platform IN ('android','ios','macos','windows')), enrollment_method TEXT, enrollment_status TEXT NOT NULL CHECK(enrollment_status IN ('PENDING_DEVICE_SETUP','AWAITING_PLATFORM_PROVISIONING','ENROLLED','FAILED','REVOKED')), protection_status TEXT NOT NULL DEFAULT 'NOT_VERIFIED' CHECK(protection_status IN ('NOT_VERIFIED','STANDARD_ACTIVE','PLATFORM_MANAGED_VERIFIED','SUSPENDED')), platform_enrollment_reference TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, verified_at TEXT, revoked_at TEXT, UNIQUE(consent_id, device_id))""")
     cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_device_enrollments_consent_id ON device_enrollments(consent_id)")
     cursor.execute("""CREATE TABLE IF NOT EXISTS recovery_cases (case_id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT, owner_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, reported_by_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, incident_type TEXT NOT NULL CHECK(incident_type IN ('MISSING','STOLEN')), case_status TEXT NOT NULL DEFAULT 'OPEN' CHECK(case_status IN ('OPEN','INVESTIGATING','RECOVERED','CLOSED')), incident_description TEXT, last_seen_at TEXT, last_seen_location TEXT, owner_contact_at_report TEXT, opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, recovered_at TEXT, closed_at TEXT)""")
     cursor.execute("""CREATE TABLE IF NOT EXISTS recovery_case_events (event_id INTEGER PRIMARY KEY AUTOINCREMENT, case_id INTEGER NOT NULL REFERENCES recovery_cases(case_id) ON DELETE RESTRICT, actor_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, event_type TEXT NOT NULL CHECK(event_type IN ('CASE_OPENED','STATUS_CHANGED','OWNER_UPDATE','STAFF_UPDATE','CASE_RECOVERED','CASE_CLOSED')), previous_status TEXT, new_status TEXT, message TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
     cursor.execute("""CREATE TRIGGER IF NOT EXISTS trg_recovery_case_events_no_update BEFORE UPDATE ON recovery_case_events BEGIN SELECT RAISE(ABORT, 'recovery_case_events are append-only'); END""")
     cursor.execute("""CREATE TRIGGER IF NOT EXISTS trg_recovery_case_events_no_delete BEFORE DELETE ON recovery_case_events BEGIN SELECT RAISE(ABORT, 'recovery_case_events are append-only'); END""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS partner_profiles (partner_profile_id INTEGER PRIMARY KEY AUTOINCREMENT, agent_user_id INTEGER NOT NULL UNIQUE REFERENCES users(user_id) ON DELETE RESTRICT, cafe_name TEXT NOT NULL, town_village TEXT NOT NULL, approval_status TEXT NOT NULL DEFAULT 'PENDING', approved_by_user_id INTEGER REFERENCES users(user_id) ON DELETE RESTRICT, approved_at TEXT, commission_fixed_bwp REAL NOT NULL DEFAULT 10.00, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS partner_intakes (intake_id INTEGER PRIMARY KEY AUTOINCREMENT, agent_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, owner_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, owner_contact TEXT NOT NULL, tier TEXT NOT NULL, platform TEXT NOT NULL, device_type TEXT NOT NULL, brand TEXT NOT NULL, model TEXT NOT NULL, hardware_identifier TEXT NOT NULL, purchase_price_bwp REAL NOT NULL, otp_hash TEXT, otp_expires_at TEXT NOT NULL, otp_attempt_count INTEGER NOT NULL DEFAULT 0, otp_delivery_reference TEXT, intake_status TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, verified_at TEXT)""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS partner_enrollments (partner_enrollment_id INTEGER PRIMARY KEY AUTOINCREMENT, agent_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, customer_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, device_id INTEGER NOT NULL REFERENCES devices(device_id) ON DELETE RESTRICT, enrollment_id INTEGER NOT NULL UNIQUE REFERENCES device_enrollments(enrollment_id) ON DELETE RESTRICT, consent_id INTEGER NOT NULL UNIQUE REFERENCES enrollment_consents(consent_id) ON DELETE RESTRICT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(agent_user_id,device_id))""")
+    cursor.execute("""CREATE TABLE IF NOT EXISTS partner_commissions (commission_id INTEGER PRIMARY KEY AUTOINCREMENT, partner_enrollment_id INTEGER NOT NULL UNIQUE REFERENCES partner_enrollments(partner_enrollment_id) ON DELETE RESTRICT, agent_user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT, amount_bwp REAL NOT NULL CHECK(amount_bwp>=0), status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','PAID')), paid_at TEXT, payment_reference TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_partner_intakes_agent ON partner_intakes(agent_user_id, created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_partner_enrollments_agent ON partner_enrollments(agent_user_id, created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_partner_commissions_agent ON partner_commissions(agent_user_id, status, created_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_recovery_cases_device ON recovery_cases(device_id, opened_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_recovery_cases_owner ON recovery_cases(owner_user_id, case_status, opened_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_recovery_case_events_case ON recovery_case_events(case_id, created_at ASC)")

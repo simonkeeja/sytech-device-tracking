@@ -19,7 +19,7 @@ from .database import db
 
 ITERATIONS = 310_000
 SESSIONS: Dict[str, tuple] = {}
-VALID_ROLES = {"customer", "operator", "admin"}
+VALID_ROLES = {"customer", "partner_agent", "operator", "admin"}
 ATTEMPTS = {}
 _attempt_lock = threading.Lock()
 

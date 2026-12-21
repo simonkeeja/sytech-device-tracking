@@ -38,6 +38,8 @@ from .database.schema import USING_POSTGRES
 from . import security
 from .consent_enrollment import router as consent_enrollment_router
 from .recovery_cases import router as recovery_cases_router
+from .partner_portal import router as partner_portal_router
+from .recovery_forensics import router as recovery_forensics_router
 from .services import (
     osint_pipeline,
     technician_hub,
@@ -58,6 +60,8 @@ app = FastAPI(
 
 app.include_router(consent_enrollment_router)
 app.include_router(recovery_cases_router)
+app.include_router(partner_portal_router)
+app.include_router(recovery_forensics_router)
 
 
 app.add_middleware(
@@ -282,19 +286,25 @@ def get_authorized_device(
             detail="Device not found",
         )
 
-    if (
-        user["role"] == "customer"
-        and device["user_id"]
-        != user["user_id"]
-    ):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "You may only access "
-                "your own devices"
-            ),
-        )
-
+    role = user.get("role")
+    if role == "customer":
+        if device["user_id"] != user["user_id"]:
+            raise HTTPException(status_code=403, detail="You may only access your own devices")
+    elif role == "partner_agent":
+        raise HTTPException(status_code=403, detail="Partner agents cannot access customer device records")
+    elif role == "operator":
+        conn = db.get_db_connection()
+        try:
+            active_case = conn.execute(
+                "SELECT 1 FROM recovery_cases WHERE device_id = ? AND case_status IN ('OPEN', 'INVESTIGATING') LIMIT 1",
+                (device_id,),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not active_case:
+            raise HTTPException(status_code=403, detail="Operators may access devices only through an active recovery case")
+    elif role != "admin":
+        raise HTTPException(status_code=403, detail="This action is not permitted for your role")
     return device
 
 
@@ -617,8 +627,7 @@ def set_user_role(
         raise HTTPException(
             status_code=422,
             detail=(
-                "Role must be customer, "
-                "operator, or admin"
+                "Role must be customer, partner_agent, operator, or admin"
             ),
         )
 
@@ -770,17 +779,28 @@ def list_devices(
     without making a separate request for every card.
     """
 
-    if user["role"] == "customer":
-        devices = (
-            db.get_devices_for_user(
-                user["user_id"]
-            )
-        )
-
+    role = user.get("role")
+    if role == "customer":
+        devices = db.get_devices_for_user(user["user_id"])
+    elif role == "admin":
+        devices = db.get_all_devices()
+    elif role == "operator":
+        conn = db.get_db_connection()
+        try:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT d.*, u.full_name_omang, u.primary_contact
+                FROM devices d JOIN users u ON u.user_id = d.user_id
+                JOIN recovery_cases rc ON rc.device_id = d.device_id
+                WHERE rc.case_status IN ('OPEN', 'INVESTIGATING')
+                ORDER BY d.device_id DESC
+                """
+            ).fetchall()
+            devices = [dict(row) for row in rows]
+        finally:
+            conn.close()
     else:
-        devices = (
-            db.get_all_devices()
-        )
+        raise HTTPException(status_code=403, detail="This action is not permitted for your role")
 
     results = []
 
@@ -838,10 +858,8 @@ def get_device_details(
             device_id
         )
         if (
-            user["role"] != "customer"
-            or dossier_invoice(
-                device_id
-            )
+            user["role"] in ("operator", "admin")
+            or dossier_invoice(device_id)
         )
         else []
     )
