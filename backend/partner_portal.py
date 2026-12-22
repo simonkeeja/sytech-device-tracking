@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from . import security
 from .database import db
 from .database.contacts import normalize_contact
-from .services.otp_delivery import get_otp_provider
+from .services.otp_delivery import get_otp_provider, is_qa_mock_mode
 
 router = APIRouter(tags=["Partner portal"])
 OTP_TTL_MINUTES = int(os.getenv("PARTNER_OTP_TTL_MINUTES", "5"))
@@ -138,8 +138,12 @@ def create_partner_intake(payload: PartnerIntakeRequest, request: Request, user=
     finally:
         conn.close()
     result = {"intake_id": intake_id, "status": "PENDING_OWNER_VERIFICATION", "otp_expires_at": expires.isoformat(), "delivery_provider": delivery.provider}
-    if delivery.provider == "mock" and os.getenv("APP_ENV", "production").lower() != "production":
-        result["development_otp"] = otp
+    if delivery.provider == "mock" and (
+        os.getenv("APP_ENV", "production").strip().lower() in {"development", "dev", "testing", "test"}
+        or is_qa_mock_mode()
+    ):
+        result["qa_test_mode"] = True
+        result["qa_test_otp"] = otp
     return result
 
 
