@@ -4630,8 +4630,8 @@ async function submitPartnerIntake(event) {
   if (!response.ok) { message.textContent = data.detail || "Could not create intake."; return; }
   activePartnerIntakeId = data.intake_id;
   document.getElementById("partnerOtpForm").classList.remove("hidden");
-  message.textContent = data.development_otp
-    ? "Development OTP: " + data.development_otp + " (mock delivery only)."
+  message.textContent = data.qa_test_mode && data.qa_test_otp
+    ? "[QA TEST MODE] Verification Code: " + data.qa_test_otp
     : "Owner verification code sent via " + data.delivery_provider + ".";
   loadPartnerPortal();
 }
