@@ -67,7 +67,7 @@ def test_partner_otp_gates_device_creation_and_creates_pending_commission(tmp_pa
     invalid = client.post(
         f"/api/partner/intakes/{first_data['intake_id']}/verify-owner",
         headers=partner_headers,
-        json={"otp": "000000" if first_data["development_otp"] != "000000" else "000001"},
+        json={"otp": "000000" if first_data["qa_test_otp"] != "000000" else "000001"},
     )
     assert invalid.status_code == 400
     conn = db.get_db_connection()
@@ -82,7 +82,7 @@ def test_partner_otp_gates_device_creation_and_creates_pending_commission(tmp_pa
     expired = client.post(
         f"/api/partner/intakes/{first_data['intake_id']}/verify-owner",
         headers=partner_headers,
-        json={"otp": first_data["development_otp"]},
+        json={"otp": first_data["qa_test_otp"]},
     )
     assert expired.status_code == 410
     assert db.get_all_devices() == []
@@ -93,7 +93,7 @@ def test_partner_otp_gates_device_creation_and_creates_pending_commission(tmp_pa
     verified = client.post(
         f"/api/partner/intakes/{second_data['intake_id']}/verify-owner",
         headers=partner_headers,
-        json={"otp": second_data["development_otp"]},
+        json={"otp": second_data["qa_test_otp"]},
     )
     assert verified.status_code == 201
     assert verified.json()["protection_status"] == "NOT_VERIFIED"
@@ -117,3 +117,31 @@ def test_partner_otp_gates_device_creation_and_creates_pending_commission(tmp_pa
 
     assert client.get("/api/admin/partners", headers=partner_headers).status_code == 403
     assert client.get("/api/partner/portal", headers=admin_headers).status_code == 403
+
+
+
+def test_mock_provider_requires_explicit_production_qa_gate(monkeypatch):
+    from backend.services.otp_delivery import get_otp_provider
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("OTP_PROVIDER", "mock")
+    monkeypatch.delenv("ALLOW_MOCK_OTP", raising=False)
+    try:
+        get_otp_provider()
+        assert False, "production mock must be rejected without explicit opt-in"
+    except RuntimeError:
+        pass
+
+    monkeypatch.setenv("ALLOW_MOCK_OTP", "true")
+    provider = get_otp_provider()
+    result = provider.send("+26771234567", "123456")
+    assert result.provider == "mock"
+
+
+def test_production_mock_requires_both_environment_switches(monkeypatch):
+    from backend.services.otp_delivery import get_otp_provider
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("ALLOW_MOCK_OTP", "true")
+    monkeypatch.setenv("OTP_PROVIDER", "http")
+    assert get_otp_provider().__class__.__name__ == "HttpGatewayOtpProvider"
